@@ -20,7 +20,7 @@ This is an example project made to be used as a quick start into building OpenAP
 
 ## Development
 
-1. Run `wrangler dev` to start a local instance of the API.
+1. Run `npm run db:migrate:local` in this checkout, then `npm start` to start the local API and UI. Each worktree has its own local database.
 2. Open `http://localhost:8787/` for the Ledger invoice UI. Swagger is available at `http://localhost:8787/docs`.
 3. Changes to the Worker or the static UI in `public/` are picked up by Wrangler; refresh your browser to see them.
 
@@ -29,10 +29,14 @@ provides forms for creating draft invoices and adding customers. Invoice totals
 are calculated from line items. Names and item descriptions support English and
 Bulgarian; customer addresses are optional in either language.
 
-API writes persist to D1 and return stable UUIDs. Apply migrations and configure
-company settings through `PUT /api/settings` before creating invoices.
-The existing UI still contains placeholder/session labels; API records persist
-across reloads regardless of those labels.
+API writes persist to D1 and return stable UUIDs. When company settings are missing,
+the UI still loads invoices and customers and offers **Set up company**. Open
+**Settings** to enter company names in English and Bulgarian, optional addresses
+and registration number, and a three-letter currency code. The form saves through
+`PUT /api/settings`; company setup is required before creating invoices. You can
+return to Settings to edit these details later.
+
+Run `npm run test:ui` for the UI loading and company setup regression checks.
 
 ## GitHub Actions
 

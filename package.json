@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build": "tsc --noEmit && wrangler deploy --dry-run --outdir dist",
-    "test": "npm run test:schema && npm run test:api",
+    "test": "npm run test:schema && npm run test:api && npm run test:ui",
     "lint": "eslint src --max-warnings 0 && npm run format:check",
     "deploy": "wrangler deploy",
     "dev": "wrangler dev",
@@ -17,7 +17,8 @@
     "test:api": "node --test tests/api.test.mjs tests/access.test.mjs",
     "lint:fix": "eslint src --fix && npm run format",
     "format": "prettier --write src \"tests/*.mjs\" eslint.config.mjs .prettierrc.json",
-    "format:check": "prettier --check src \"tests/*.mjs\" eslint.config.mjs .prettierrc.json"
+    "format:check": "prettier --check src \"tests/*.mjs\" eslint.config.mjs .prettierrc.json",
+    "test:ui": "node --test tests/ui.test.mjs"
   },
   "dependencies": {
     "chanfana": "^3.3.0",
