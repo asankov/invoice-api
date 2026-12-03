@@ -45,7 +45,12 @@ The Cloudflare token needs account-scoped **Workers Scripts / Edit**, **D1 / Edi
 and **Workers R2 Storage / Edit** permissions. Terraform uses `cloudflare_account_id` from the tfvars file;
 Wrangler uses `CLOUDFLARE_ACCOUNT_ID`. They must identify the same account.
 The API token is read from the environment, never from committed configuration.
-Commit `.terraform.lock.hcl` when upgrading providers.
+When upgrading providers, record checksums for both local macOS and the Linux CI
+runner, then commit `.terraform.lock.hcl`:
+
+```bash
+terraform -chdir=infra providers lock -platform=darwin_arm64 -platform=linux_amd64
+```
 
 ## R2 remote state
 
