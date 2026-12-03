@@ -17,34 +17,9 @@ jobs:
   checks:
     uses: ./.github/workflows/ci.yml
 
-  changes:
-    name: Check whether infrastructure must run first
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      infra_changed: ${{ steps.diff.outputs.infra_changed }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Check this push for infrastructure changes
-        id: diff
-        env:
-          BASE_SHA: ${{ github.event.before }}
-          HEAD_SHA: ${{ github.sha }}
-        run: |
-          infra_changed=true
-          if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
-            if git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- infra/; then
-              infra_changed=false
-            fi
-          fi
-          echo "infra_changed=$infra_changed" >> "$GITHUB_OUTPUT"
-
   terraform:
     name: Deploy infrastructure
-    needs: [checks, changes]
-    if: needs.changes.outputs.infra_changed == 'true'
+    needs: checks
     uses: ./.github/workflows/terraform.yml
     with:
       deploy: true
@@ -52,12 +27,7 @@ jobs:
 
   deploy:
     name: Migrate D1 and deploy Worker
-    needs: [checks, changes, terraform]
-    if: >-
-      ${{ always() && !cancelled() && needs.checks.result == 'success' &&
-          needs.changes.result == 'success' &&
-          (needs.terraform.result == 'success' ||
-           (needs.changes.outputs.infra_changed == 'false' && needs.terraform.result == 'skipped')) }}
+    needs: terraform
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

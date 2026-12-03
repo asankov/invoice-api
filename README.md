@@ -17,9 +17,9 @@ This is an example project made to be used as a quick start into building OpenAP
 [infra/](infra/README.md) contains Terraform for the `api` Worker, its observability
 and workers.dev settings, the `invoicer` D1 database, and a private R2 state bucket.
 Production Terraform state is stored in R2 with locking. Wrangler continues to deploy application versions,
-static assets and bindings, and to apply SQL migrations. Pushes to `main` that
-change `infra/` generate a Terraform plan automatically; changes require manual approval before applying
-the saved plan and deploying the application.
+static assets and bindings, and to apply SQL migrations. Every push to `main`
+generates a Terraform plan automatically; infrastructure changes require manual
+approval before applying the saved plan and deploying the application.
 
 ## Project structure
 
@@ -85,14 +85,12 @@ The checks use Node.js 24 and Python 3.14; the Python tests have no pip dependen
 push and pull request validation. The app CI workflow contains no Terraform jobs.
 
 `.github/workflows/deploy.yml` runs on pushes to `main`. After app CI passes, it
-calls the reusable Terraform workflow when `infra/` changed. Terraform saves a
-plan in the workflow summary. If infrastructure
-changes are needed, the `terraform-production` environment waits for manual
+calls the reusable Terraform workflow on every push. Terraform saves a plan
+in the workflow summary. If infrastructure changes are needed, the `terraform-production` environment waits for manual
 approval, then applies that exact saved plan. A plan with no changes skips the
 approval and apply jobs. The workflow then applies production D1 migrations and
-deploys the Worker. App-only changes skip Terraform validation, plan, and apply
-and proceed to application deployment after CI. Failed planning, rejected approval, failed apply, or a failed
-migration stops deployment. Production runs are serialized without cancelling
+deploys the Worker using `needs: terraform`. Failed planning, rejected approval,
+failed apply, or a failed migration stops deployment. Production runs are serialized without cancelling
 an active migration or deployment. Use migrations compatible with the currently
 running Worker, since it continues serving requests while migrations are applied.
 If deployment fails after a migration succeeds, that migration remains applied.
