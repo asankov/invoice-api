@@ -1,5 +1,6 @@
 import { fromHono } from 'chanfana';
 import { Hono } from 'hono';
+import { uiAssets } from './ui';
 import { HTTPException } from 'hono/http-exception';
 import { GetCustomers } from './endpoints/GetCustomers';
 import { CreateCustomer } from './endpoints/CreateCustomer';
@@ -43,6 +44,21 @@ app.onError((error, c) => {
   console.error(error);
   return c.json({ error: 'Internal server error' }, 500);
 });
+
+// Every asset route is registered after the global Access guard.
+for (const [path, asset] of Object.entries(uiAssets)) {
+  app.get(
+    path,
+    () =>
+      new Response(asset.content, {
+        headers: {
+          'Content-Type': asset.contentType,
+          'Cache-Control': 'private, no-store',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      }),
+  );
+}
 
 // Setup OpenAPI registry
 const openapi = fromHono(app, {

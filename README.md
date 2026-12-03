@@ -36,7 +36,22 @@ and registration number, and a three-letter currency code. The form saves throug
 `PUT /api/settings`; company setup is required before creating invoices. You can
 return to Settings to edit these details later.
 
-Run `npm run test:ui` for the UI loading and company setup regression checks.
+The frontend currently covers customer creation, custom-line draft invoices, invoice
+viewing, and company settings. Product catalog management, invoice issuing, payment
+entry, and editing records remain API-only. Search and customer selection load all
+API pages. Invoice amounts use their stored currency and customer snapshots;
+summary totals exclude drafts and account for partial payments by currency.
+
+The UI is served directly by the authenticated Hono Worker. A shared esbuild step
+in `scripts/worker-bundle.mjs` embeds `public/` as text, with the browser script
+imported through a typed alias. Wrangler's custom build writes the executable to
+`.wrangler/build/worker.js`; development watches the source, public assets, and
+build scripts. This avoids the Static Assets router's `ctx.access` limitation and
+keeps HTML, CSS, JavaScript, docs, and APIs behind the same login guard.
+
+Tests cover UI loading and company setup, pagination, invoice display, and the
+frontend's settings/customer/draft requests against the actual local D1 Worker.
+The runtime tests build the same Worker bundle used for deployment.
 
 ## GitHub Actions
 
@@ -44,7 +59,7 @@ Run `npm run test:ui` for the UI loading and company setup regression checks.
 and local D1 migrations on every push and pull request. Run the same checks locally
 with `npm run lint`, `npm run build`, `npm test`, and `npm run db:migrate:local`.
 Lint includes ESLint and Prettier formatting checks. Run `npm run lint:fix` to fix
-lint violations and format the source and JavaScript tests; `npm run format`
+lint violations and format the source, frontend, build scripts, and JavaScript tests; `npm run format`
 only applies formatting. ESLint requires braces and separate variable declarations.
 The checks use Node.js 24 and Python 3.14; the Python tests have no pip dependencies.
 

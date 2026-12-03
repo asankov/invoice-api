@@ -1,24 +1,17 @@
 import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
-import { build } from 'esbuild';
+import { buildWorker } from '../scripts/worker-bundle.mjs';
 import { Miniflare, Log, LogLevel } from 'miniflare';
 
 let anonymous, authenticated;
 before(async () => {
-  const bundle = await build({
-    entryPoints: ['src/index.ts'],
-    bundle: true,
-    write: false,
-    format: 'esm',
-    platform: 'browser',
-    target: 'es2024',
-  });
+  const script = await buildWorker();
   const config = {
     name: 'access-test',
     compatibilityDate: '2026-11-04',
     manifest: {
       mainModule: 'index.js',
-      modules: { 'index.js': { type: 'esm', contents: bundle.outputFiles[0].text } },
+      modules: { 'index.js': { type: 'esm', contents: script } },
     },
   };
   anonymous = new Miniflare({ workers: [{ config }], log: new Log(LogLevel.ERROR) });
@@ -89,4 +82,19 @@ test('runtime-authenticated requests reach docs, schema, and API handlers', asyn
   const response = await authenticated.dispatchFetch('http://localhost/api/invoices/id/pdf');
   assert.equal(response.status, 501); // Deferred endpoint reached after authentication.
   await response.text();
+});
+
+test('the frontend and its assets are served by the guarded Worker', async () => {
+  for (const [path, contentType, content] of [
+    ['/', 'text/html', 'settings-form'],
+    ['/app.js', 'text/javascript', 'async function collection'],
+    ['/styles.css', 'text/css', '.sidebar'],
+  ]) {
+    const response = await authenticated.dispatchFetch(`http://localhost${path}`);
+    assert.equal(response.status, 200, path);
+    assert(response.headers.get('content-type').startsWith(contentType));
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+    assert((await response.text()).includes(content));
+  }
 });

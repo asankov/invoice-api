@@ -1,52 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import vm from 'node:vm';
-
-const source = (await readFile(new URL('../public/app.js', import.meta.url), 'utf8')).replace(/load\(\);\s*$/, '');
-const settings = { companyName: { en: 'Studio & Co', bg: 'Студио' }, companyAddress: { en: null, bg: null }, companyNumber: null, currency: 'EUR' };
-function workspace({ settingsStatus = 404 } = {}) {
-  const nodes = new Map();
-  const requests = [];
-  let savedSettings = settingsStatus === 200 ? settings : null;
-  let saveStatus = 200;
-  function node(selector) {
-    if (!nodes.has(selector)) nodes.set(selector, {
-      innerHTML: '', textContent: '', value: '', hidden: false, disabled: false, open: false,
-      handlers: {}, classList: { toggle() {} }, setAttribute() {}, removeAttribute() {},
-      addEventListener(name, handler) { this.handlers[name] = handler; },
-      showModal() { this.open = true; }, close() { this.open = false; },
-    });
-    return nodes.get(selector);
-  }
-  const context = vm.createContext({
-    document: { querySelector: node, querySelectorAll: () => [] },
-    location: { hash: '#invoices' }, window: { addEventListener() {} },
-    Intl, console, setTimeout: () => 0, clearTimeout() {},
-    FormData: class { constructor(form) { this.values = form.values; } get(key) { return this.values[key]; } },
-    fetch: async (path, options = {}) => {
-      requests.push({ path, ...options });
-      let status = 200;
-      let data;
-      if (path === '/api/settings') {
-        if (options.method === 'PUT') {
-          status = saveStatus;
-          if (status === 200) savedSettings = JSON.parse(options.body);
-          data = status === 200 ? { settings: savedSettings } : { error: 'Unable to save company settings' };
-        } else {
-          status = savedSettings ? 200 : settingsStatus;
-          data = savedSettings ? { settings: savedSettings } : { error: status === 404 ? 'Company settings have not been configured' : 'Database unavailable' };
-        }
-      } else data = path === '/api/invoices' ? { invoices: [] } : { customers: [{ id: 'customer-1', name: { en: 'Alice', bg: 'Алис' } }] };
-      return { ok: status < 400, status, json: async () => data };
-    },
-  });
-  vm.runInContext(source, context);
-  const run = code => vm.runInContext(code, context);
-  const submit = values => node('#settings-form').handlers.submit({ preventDefault() {}, target: { values } });
-  const values = { 'company-name-en': ' Studio & Co ', 'company-name-bg': ' Студио ', 'company-address-en': '', 'company-address-bg': '', 'company-number': '', currency: 'eur' };
-  return { node, run, requests, submit, values, setSaveStatus(status) { saveStatus = status; } };
-}
+import { workspace, settings } from './ui-harness.mjs';
 
 test('missing settings permits records and customer creation while showing company setup', async () => {
   const ui = workspace();
@@ -76,7 +30,7 @@ test('first-time settings save uses PUT, normalizes fields, and survives reload'
   assert.equal(ui.node('#editor').open, false);
   ui.run('navigate()');
   await ui.submit(ui.values);
-  const request = ui.requests.find(request => request.method === 'PUT');
+  const request = ui.requests.find((request) => request.method === 'PUT');
   assert.deepEqual(JSON.parse(request.body), settings);
   assert.equal(ui.node('#company-name').textContent, 'Studio & Co');
   assert.equal(ui.node('#settings-error').hidden, true);
@@ -109,5 +63,65 @@ test('blank names and invalid currency are rejected before sending settings', as
   assert.match(ui.node('#settings-error').textContent, /both languages/);
   await ui.submit({ ...ui.values, currency: 'EU' });
   assert.match(ui.node('#settings-error').textContent, /three-letter/);
-  assert.equal(ui.requests.some(request => request.method === 'PUT'), false);
+  assert.equal(
+    ui.requests.some((request) => request.method === 'PUT'),
+    false,
+  );
+});
+
+test('loads every customer page instead of truncating the picker to the API default', async () => {
+  const first = Array.from({ length: 100 }, (_, index) => ({
+    id: `c-${index}`,
+    name: { en: `Customer ${index}`, bg: 'Клиент' },
+  }));
+  const ui = workspace({
+    pages: {
+      '/api/customers?limit=100&offset=0': { customers: first, total: 101 },
+      '/api/customers?limit=100&offset=100': {
+        customers: [{ id: 'last', name: { en: 'Last customer', bg: 'Клиент' } }],
+        total: 101,
+      },
+    },
+  });
+  await ui.run('load()');
+  assert.equal(ui.run('state.customers.length'), 101);
+  assert(ui.requests.some((request) => request.path === '/api/customers?limit=100&offset=100'));
+  ui.run("location.hash = '#customers'; navigate()");
+  assert.match(ui.node('#table-container').innerHTML, /Last customer/);
+});
+
+test('summary excludes drafts, includes partial payments, and keeps currencies separate', () => {
+  const ui = workspace();
+  const invoices = [
+    { currency: 'EUR', status: 'draft', total: 500, paidTotal: 0, outstandingTotal: 500 },
+    { currency: 'EUR', status: 'issued', total: 100, paidTotal: 25, outstandingTotal: 75 },
+    { currency: 'USD', status: 'paid', total: 20, paidTotal: 20, outstandingTotal: 0 },
+  ];
+  ui.run(`state.invoices = ${JSON.stringify(invoices)}`);
+  const totals = ui.run('invoiceSummary(state.invoices)');
+  assert.equal(totals.get('EUR').invoiced, 10000);
+  assert.equal(totals.get('EUR').outstanding, 7500);
+  assert.equal(totals.get('EUR').paid, 2500);
+  assert.equal(totals.get('USD').invoiced, 2000);
+  assert.equal(totals.get('USD').outstanding, 0);
+});
+
+test('invoice details use saved customer snapshots, stored tax-inclusive totals, and invoice currency', () => {
+  const ui = workspace();
+  ui.run(`state.invoices = [{ id: 'invoice-1', customerId: 'customer-1', status: 'issued', currency: 'USD', total: 12,
+    customer: { name: { en: 'Original name', bg: 'Име' }, address: { en: 'Original address', bg: null } },
+    items: [{ description: { en: 'Consulting', bg: 'Консултация' }, quantity: 1, unitPrice: 10, total: 12 }] }];
+    state.customers = [{ id: 'customer-1', name: { en: 'Changed name' }, address: { en: 'Changed address' } }];
+    showInvoice('invoice-1');`);
+  const html = ui.node('#form-content').innerHTML;
+  assert.match(html, /Original name/);
+  assert.match(html, /Original address/);
+  assert.doesNotMatch(html, /Changed name|Changed address|€/);
+  assert.match(html, /\$12\.00/);
+});
+
+test('draft preview uses half-up minor-unit rounding and tolerates incomplete input', () => {
+  const ui = workspace();
+  assert.equal(ui.run('totalFor([{ unitPrice: 0.67, quantity: 1.5 }])'), 1.01);
+  assert.equal(ui.run('totalFor([{ unitPrice: 10, quantity: NaN }])'), 0);
 });

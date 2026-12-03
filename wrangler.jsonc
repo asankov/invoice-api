@@ -5,12 +5,17 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "api",
-	"main": "src/index.ts",
+	"main": ".wrangler/build/worker.js",
 	"compatibility_date": "2026-11-04",
 	"observability": {
 		"enabled": true
 	},
 	"upload_source_maps": true,
+	"no_bundle": true,
+	"build": {
+		"command": "node scripts/build-worker.mjs",
+		"watch_dir": ["src", "public", "scripts"]
+	},
 	// Local development only. Production must authenticate through Cloudflare Access.
 	"access": {
 		"dev": {

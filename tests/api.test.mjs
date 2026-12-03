@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
 import { readFile, readdir } from 'node:fs/promises';
-import { build } from 'esbuild';
+import { buildWorker } from '../scripts/worker-bundle.mjs';
+import { workspace } from './ui-harness.mjs';
 import { Miniflare, Log, LogLevel } from 'miniflare';
 
 let mf, db;
@@ -40,14 +41,7 @@ async function reset() {
   await db.prepare('UPDATE invoice_sequence SET next_number = 1').run();
 }
 before(async () => {
-  const bundle = await build({
-    entryPoints: ['src/index.ts'],
-    bundle: true,
-    write: false,
-    format: 'esm',
-    platform: 'browser',
-    target: 'es2024',
-  });
+  const script = await buildWorker();
   mf = new Miniflare({
     workers: [
       {
@@ -57,7 +51,7 @@ before(async () => {
           access: { dev: { aud: 'invoice-api-test', identity: { email: 'test@example.invalid' } } },
           manifest: {
             mainModule: 'index.js',
-            modules: { 'index.js': { type: 'esm', contents: bundle.outputFiles[0].text } },
+            modules: { 'index.js': { type: 'esm', contents: script } },
           },
           env: { invoicer: { type: 'd1', id: 'test-invoices' } },
         },
@@ -576,4 +570,56 @@ test('product inputs reject invalid prices, currencies, translations, overrides,
   assert(spec.paths['/api/products/{id}'].get);
   assert(spec.paths['/api/products/{id}'].patch);
   assert(spec.paths['/api/products/{id}'].delete.responses['204']);
+});
+
+test('UI company setup, customer creation, and draft creation persist through the actual Worker API', async () => {
+  await reset();
+  const ui = workspace({
+    fetchImpl: (path, options) => mf.dispatchFetch(`http://localhost${path}`, options),
+  });
+  await ui.run('load()');
+  assert.equal(ui.run('state.loaded'), true);
+  assert.equal(ui.node('#setup-notice').hidden, false);
+  await ui.submit(ui.values);
+  assert.equal((await request('/api/settings')).settings.companyName.en, 'Studio & Co');
+
+  ui.run("showEditor('customer')");
+  await ui.node('#editor-form').handlers.submit({
+    preventDefault() {},
+    target: {
+      values: {
+        'name-en': 'Customer',
+        'name-bg': 'Клиент',
+        'address-en': '',
+        'address-bg': '',
+        number: '',
+      },
+    },
+  });
+  const customers = (await request('/api/customers')).customers;
+  assert.equal(customers.length, 1);
+  assert.equal(ui.run('state.customers[0].id'), customers[0].id);
+
+  ui.node('#editor-form').elements = { customerId: { value: customers[0].id } };
+  const inputs = new Map(
+    Object.entries({
+      '[name="description-en"]': { value: 'Design services' },
+      '[name="description-bg"]': { value: 'Дизайн услуги' },
+      '[name="quantity"]': { value: '1.5' },
+      '[name="unitPrice"]': { value: '0.67' },
+      '.line-heading span': {},
+      '[data-remove-item]': {},
+    }),
+  );
+  ui.elements.set('.line-item', [{ querySelector: (selector) => inputs.get(selector) }]);
+  ui.run("showEditor('invoice')");
+  await ui.node('#editor-form').handlers.submit({ preventDefault() {}, target: { values: {} } });
+  assert.equal(ui.node('#form-error').hidden, true);
+  const invoices = (await request('/api/invoices')).invoices;
+  assert.equal(invoices.length, 1);
+  assert.equal(invoices[0].total, 1.01);
+  assert.equal(invoices[0].customerId, customers[0].id);
+  await ui.run('load()');
+  assert.equal(ui.run('state.invoices[0].id'), invoices[0].id);
+  assert.equal(ui.run('state.settings.companyName.en'), 'Studio & Co');
 });
