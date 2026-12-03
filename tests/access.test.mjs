@@ -1,24 +1,17 @@
 import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
-import { build } from 'esbuild';
+import { buildWorker, frontendAssets } from '../scripts/worker-bundle.mjs';
 import { Miniflare, Log, LogLevel } from 'miniflare';
 
 let anonymous, authenticated;
 before(async () => {
-  const bundle = await build({
-    entryPoints: ['src/index.ts'],
-    bundle: true,
-    write: false,
-    format: 'esm',
-    platform: 'browser',
-    target: 'es2024',
-  });
+  const script = await buildWorker();
   const config = {
     name: 'access-test',
     compatibilityDate: '2026-11-04',
     manifest: {
       mainModule: 'index.js',
-      modules: { 'index.js': { type: 'esm', contents: bundle.outputFiles[0].text } },
+      modules: { 'index.js': { type: 'esm', contents: script } },
     },
   };
   anonymous = new Miniflare({ workers: [{ config }], log: new Log(LogLevel.ERROR) });
@@ -43,8 +36,7 @@ test('all pages, docs, schema, assets, APIs, and unknown routes require Access',
     '/',
     '/docs',
     '/openapi.json',
-    '/styles.css',
-    '/app.js',
+    ...Object.keys(await frontendAssets()),
     '/api/dashboard',
     '/api/customers',
     '/api/products',
@@ -89,4 +81,18 @@ test('runtime-authenticated requests reach docs, schema, and API handlers', asyn
   const response = await authenticated.dispatchFetch('http://localhost/api/invoices/id/pdf');
   assert.equal(response.status, 501); // Deferred endpoint reached after authentication.
   await response.text();
+});
+
+test('Astro HTML and every generated asset are served by the guarded Worker', async () => {
+  const assets = await frontendAssets();
+  assert(Object.keys(assets).some((path) => path.startsWith('/_astro/') && path.endsWith('.js')));
+  assert(assets['/'].content.includes('astro-island'));
+  for (const [path, asset] of Object.entries(assets)) {
+    const response = await authenticated.dispatchFetch(`http://localhost${path}`);
+    assert.equal(response.status, 200, path);
+    assert.equal(response.headers.get('content-type'), asset.contentType);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(await response.text(), asset.content);
+  }
 });

@@ -20,19 +20,47 @@ This is an example project made to be used as a quick start into building OpenAP
 
 ## Development
 
-1. Run `wrangler dev` to start a local instance of the API.
+1. Run `npm run db:migrate:local` in this checkout, then `npm start` to start the local API and UI. Each worktree has its own local database.
 2. Open `http://localhost:8787/` for the Ledger invoice UI. Swagger is available at `http://localhost:8787/docs`.
-3. Changes to the Worker or the static UI in `public/` are picked up by Wrangler; refresh your browser to see them.
+3. Changes to the Worker or the Astro UI in `frontend/` are picked up by Wrangler; refresh your browser to see them.
 
 The UI lists invoices with search and status filters, shows invoice details, and
 provides forms for creating draft invoices and adding customers. Invoice totals
 are calculated from line items. Names and item descriptions support English and
 Bulgarian; customer addresses are optional in either language.
 
-API writes persist to D1 and return stable UUIDs. Apply migrations and configure
-company settings through `PUT /api/settings` before creating invoices.
-The existing UI still contains placeholder/session labels; API records persist
-across reloads regardless of those labels.
+API writes persist to D1 and return stable UUIDs. When company settings are missing,
+the UI still loads invoices and customers and offers **Set up company**. Open
+**Settings** to enter company names in English and Bulgarian, optional addresses
+and registration number, and a three-letter currency code. The form saves through
+`PUT /api/settings`; company setup is required before creating invoices. You can
+return to Settings to edit these details later.
+
+The frontend currently covers customer creation, custom-line draft invoices, invoice
+viewing, and company settings. Product catalog management, invoice issuing, payment
+entry, and editing records remain API-only. Search and customer selection load all
+API pages. Invoice amounts use their stored currency and customer snapshots;
+summary totals exclude drafts and account for partial payments by currency.
+
+The frontend uses Astro with a React dashboard island. `frontend/pages/index.astro`
+defines the page; `frontend/components/` contains the dashboard, records, settings,
+and editor components. Typed API calls and display calculations live in
+`frontend/lib/`; API record types are derived from the backend schemas. The
+existing styles live in `frontend/styles/global.css`.
+
+Wrangler's custom build runs `astro build` and embeds its generated HTML, CSS,
+and browser bundles through `scripts/worker-bundle.mjs`. The output is stored in
+`.wrangler/frontend/`, and the executable Worker in `.wrangler/build/worker.js`.
+Development watches the frontend, Worker, configuration, and build scripts.
+Every generated asset is served by the authenticated Hono Worker. This preserves
+the Cloudflare Access guard despite the Static Assets router's `ctx.access`
+limitation.
+
+`npm run check:ui` checks Astro and frontend TypeScript. `npm run test:ui` runs
+Vitest and React Testing Library against the rendered dashboard, including forms
+connected to an isolated local D1 Worker. Access tests verify that the generated
+HTML and every JavaScript/CSS bundle require authentication. The runtime tests
+build the same Worker bundle used for deployment. Development and CI use Node.js 24.
 
 ## GitHub Actions
 
@@ -40,7 +68,7 @@ across reloads regardless of those labels.
 and local D1 migrations on every push and pull request. Run the same checks locally
 with `npm run lint`, `npm run build`, `npm test`, and `npm run db:migrate:local`.
 Lint includes ESLint and Prettier formatting checks. Run `npm run lint:fix` to fix
-lint violations and format the source and JavaScript tests; `npm run format`
+lint violations and format the source, frontend, build scripts, and JavaScript tests; `npm run format`
 only applies formatting. ESLint requires braces and separate variable declarations.
 The checks use Node.js 24 and Python 3.14; the Python tests have no pip dependencies.
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
 import { readFile, readdir } from 'node:fs/promises';
-import { build } from 'esbuild';
+import { buildWorker } from '../scripts/worker-bundle.mjs';
 import { Miniflare, Log, LogLevel } from 'miniflare';
 
 let mf, db;
@@ -40,14 +40,7 @@ async function reset() {
   await db.prepare('UPDATE invoice_sequence SET next_number = 1').run();
 }
 before(async () => {
-  const bundle = await build({
-    entryPoints: ['src/index.ts'],
-    bundle: true,
-    write: false,
-    format: 'esm',
-    platform: 'browser',
-    target: 'es2024',
-  });
+  const script = await buildWorker();
   mf = new Miniflare({
     workers: [
       {
@@ -57,7 +50,7 @@ before(async () => {
           access: { dev: { aud: 'invoice-api-test', identity: { email: 'test@example.invalid' } } },
           manifest: {
             mainModule: 'index.js',
-            modules: { 'index.js': { type: 'esm', contents: bundle.outputFiles[0].text } },
+            modules: { 'index.js': { type: 'esm', contents: script } },
           },
           env: { invoicer: { type: 'd1', id: 'test-invoices' } },
         },
