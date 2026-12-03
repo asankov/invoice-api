@@ -17,8 +17,9 @@ This is an example project made to be used as a quick start into building OpenAP
 [infra/](infra/README.md) contains Terraform for the `api` Worker, its observability
 and workers.dev settings, the `invoicer` D1 database, and a private R2 state bucket.
 Production Terraform state is stored in R2 with locking. Wrangler continues to deploy application versions,
-static assets and bindings, and to apply SQL migrations. Infrastructure changes
-are planned and applied manually; CI validates Terraform without account credentials.
+static assets and bindings, and to apply SQL migrations. Pushes to `main` that
+change `infra/` generate a Terraform plan automatically; changes require manual approval before applying
+the saved plan and deploying the application.
 
 ## Project structure
 
@@ -80,8 +81,13 @@ lint violations and format the source, frontend, build scripts, and JavaScript t
 only applies formatting. ESLint requires braces and separate variable declarations.
 The checks use Node.js 24 and Python 3.14; the Python tests have no pip dependencies.
 
-`.github/workflows/deploy.yml` runs on pushes to `main`. It reuses CI as a required
-job, then applies production D1 migrations before deploying the Worker. A failed
+`.github/workflows/deploy.yml` runs on pushes to `main`. After CI passes, pushes
+that change `infra/` save a Terraform plan in the workflow summary. If infrastructure
+changes are needed, the `terraform-production` environment waits for manual
+approval, then applies that exact saved plan. A plan with no changes skips the
+approval and apply jobs. The workflow then applies production D1 migrations and
+deploys the Worker. App-only changes skip Terraform validation, plan, and apply
+and proceed to application deployment after CI. Failed planning, rejected approval, failed apply, or a failed
 migration stops deployment. Production runs are serialized without cancelling
 an active migration or deployment. Use migrations compatible with the currently
 running Worker, since it continues serving requests while migrations are applied.
@@ -94,6 +100,13 @@ Actions**:
   Edit** and **Account / D1 / Edit**, scoped to the deployment account. Add
   **Zone / Workers Routes / Edit** if custom zone routes are configured later.
 - `CLOUDFLARE_ACCOUNT_ID`: the account containing the Worker and D1 database.
+- `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`: R2 credentials with **Object Read
+  & Write** scoped to `invoice-api-terraform-state` for the Terraform backend.
+
+The Cloudflare token also needs **Account / Workers R2 Storage / Edit** for
+Terraform to manage the state bucket. The `terraform-production` environment
+must have a required reviewer configured. See [Terraform automation](infra/README.md#github-actions)
+for approval and plan behavior.
 
 Wrangler uses the Worker name and D1 database configured in `wrangler.jsonc`.
 Both workflows install the exact dependencies from `package-lock.json` with `npm ci`.

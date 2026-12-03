@@ -12,7 +12,7 @@ All resources use `prevent_destroy`. This blocks Terraform deletion/replacement
 while their resource blocks remain in configuration; it is not Cloudflare-side
 deletion protection.
 
-Worker code, `public/` assets, compatibility settings, and the `invoicer` binding
+Worker code, generated Astro assets, compatibility settings, and the `invoicer` binding
 are deployed as application versions by Wrangler using `wrangler.jsonc`. SQL
 schema changes stay in `migrations/` and are applied by the deployment workflow.
 Terraform does not upload code, replace a deployed version, or run migrations.
@@ -79,15 +79,57 @@ terraform -chdir=infra apply changes.tfplan
 Keep observability and public URL settings aligned with `wrangler.jsonc` if you
 change them: Wrangler can also write these settings during deployment. Its
 current configuration enables observability and defaults to workers.dev routing.
-Infrastructure applies are manual; GitHub Actions only validates Terraform.
+Local applies remain available. Pushes to `main` that change `infra/` generate
+a plan automatically and require approval for changes before applying it.
+
+## GitHub Actions
+
+The production workflow runs after every push to `main`. Terraform jobs run only
+when the push changes `infra/`; app-only pushes proceed through application CI
+and Wrangler deployment without Terraform:
+
+1. Run the existing CI checks, including Terraform formatting and validation.
+2. Initialize the R2 backend, generate a saved plan, and publish its text in the
+   workflow summary. The binary plan is retained as a workflow artifact for seven days.
+3. If there are changes, wait for approval through the `terraform-production`
+   environment. Open the run, review the plan summary, and select **Review
+   deployments → Approve and deploy**. Plans with no changes skip approval and apply.
+4. Apply the saved plan from that run and commit, then run D1 migrations and
+   deploy the Worker. A failure or rejected approval blocks application deployment.
+
+The environment must have at least one **required reviewer**; the workflow checks
+this before planning and applying. Keep self-review allowed if you need to
+approve your own pushes. Configure reviewers under **Settings → Environments →
+terraform-production**.
+
+Repository secrets used by plan and apply:
+
+| Secret | Purpose |
+| --- | --- |
+| `CLOUDFLARE_ACCOUNT_ID` | Terraform account ID and R2 endpoint |
+| `CLOUDFLARE_API_TOKEN` | Worker, D1, and R2 bucket configuration access |
+| `R2_ACCESS_KEY_ID` | R2 S3 access key scoped to the state bucket |
+| `R2_SECRET_ACCESS_KEY` | Matching R2 secret key |
+
+The optional repository variable `TERRAFORM_PREVIEW_URLS_ENABLED` overrides the
+preview URL setting for production plans; it defaults to `true`.
+
+The existing production concurrency group covers checks, planning, approval,
+apply, and application deployment. A run waiting for approval therefore holds
+up subsequent production runs. Terraform also locks R2 state during plan/apply.
+If the state changes while approval is pending, Terraform rejects a stale saved
+plan; rerun the full workflow to generate a fresh plan for review. Do the same if
+the seven-day plan artifact has expired. Apply never generates a replacement plan.
 
 ## State and validation
 
 Production state is stored in the R2 backend. State files, backups, plans,
 credentials, and `.terraform/` are ignored by Git.
 
-CI runs formatting, provider initialization with the committed lockfile, and
-validation without Cloudflare credentials. Run these checks locally with:
+For pushes and pull requests that change `infra/`, CI runs formatting, provider
+initialization with the committed lockfile, and validation without Cloudflare credentials. Production
+plan/apply additionally uses the repository secrets above. Run the credential-free
+checks locally with:
 
 ```bash
 terraform -chdir=infra fmt -check
