@@ -9,6 +9,22 @@ permissions:
   contents: read
 
 jobs:
+  terraform:
+    name: Validate Terraform
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: '1.14.6'
+      - name: Check formatting
+        run: terraform -chdir=infra fmt -check
+      - name: Initialize providers
+        run: terraform -chdir=infra init -backend=false -input=false -lockfile=readonly
+      - name: Validate configuration
+        run: terraform -chdir=infra validate -no-color
+
   checks:
     name: Build, test and lint
     runs-on: ubuntu-latest

@@ -1,0 +1,4 @@
+cloudflare_account_id = "0123456789abcdef0123456789abcdef"
+
+# Set to the current Worker preview URL setting before the first apply.
+preview_urls_enabled = true
