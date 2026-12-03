@@ -1,0 +1,12 @@
+import type { z } from 'zod';
+import type * as schemas from '../../src/types';
+
+export type Customer = z.infer<typeof schemas.Customer>;
+export type CustomerInput = z.infer<typeof schemas.CustomerInput>;
+export type Invoice = z.infer<typeof schemas.Invoice>;
+export type Settings = z.infer<typeof schemas.Settings>;
+export type InvoiceDraft = {
+  customerId: string;
+  items: { description: { en: string; bg: string }; quantity: number; unitPrice: number }[];
+};
+export type Page = 'invoices' | 'customers' | 'settings';

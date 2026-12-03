@@ -1,0 +1,183 @@
+import { useEffect, useRef, useState } from 'react';
+import type { SubmitEvent } from 'react';
+import { api } from '../lib/api';
+import { errorMessage, totalFor } from '../lib/format';
+import type { Customer, Invoice } from '../lib/types';
+import CustomerFields from './CustomerFields';
+import InvoiceDetail from './InvoiceDetail';
+import InvoiceFields, { emptyDraft } from './InvoiceFields';
+
+export type EditorMode = 'invoice' | 'customer' | Invoice;
+type Props = {
+  initial: EditorMode;
+  customers: Customer[];
+  currency: string;
+  onClose: () => void;
+  onCustomer: (customer: Customer) => void;
+  onInvoice: (invoice: Invoice) => void;
+};
+export default function Editor({
+  initial,
+  customers,
+  currency,
+  onClose,
+  onCustomer,
+  onInvoice,
+}: Props) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [mode, setMode] = useState(initial);
+  const [draft, setDraft] = useState(emptyDraft);
+  const [returnToInvoice, setReturnToInvoice] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const detail = typeof mode === 'object';
+  const title = detail ? mode.id : mode === 'invoice' ? 'New invoice' : 'Add customer';
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  function close() {
+    if (saving) {
+      return;
+    }
+    if (returnToInvoice) {
+      setReturnToInvoice(false);
+      setMode('invoice');
+      setError('');
+    } else {
+      onClose();
+    }
+  }
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving || detail) {
+      return;
+    }
+    const fields = new FormData(event.currentTarget);
+    const value = (name: string) => String(fields.get(name) ?? '').trim();
+    setSaving(true);
+    setError('');
+    try {
+      if (mode === 'customer') {
+        const name = { en: value('name-en'), bg: value('name-bg') };
+        if (!name.en || !name.bg) {
+          throw new Error('Please complete both name translations.');
+        }
+        const customer = await api.createCustomer({
+          name,
+          address: { en: value('address-en') || null, bg: value('address-bg') || null },
+          number: value('number') || null,
+        });
+        onCustomer(customer);
+        if (returnToInvoice) {
+          setDraft({ ...draft, customerId: customer.id });
+          setMode('invoice');
+          setReturnToInvoice(false);
+        } else {
+          onClose();
+        }
+      } else {
+        const body = {
+          ...draft,
+          items: draft.items.map((item) => ({
+            ...item,
+            description: { en: item.description.en.trim(), bg: item.description.bg.trim() },
+          })),
+        };
+        if (
+          !body.customerId ||
+          body.items.some(
+            (item) =>
+              !item.description.en ||
+              !item.description.bg ||
+              !Number.isFinite(item.quantity) ||
+              item.quantity <= 0 ||
+              !Number.isFinite(item.unitPrice) ||
+              item.unitPrice < 0,
+          )
+        ) {
+          throw new Error(
+            'Complete every item with both descriptions, a positive quantity, and a valid price.',
+          );
+        }
+        const total = totalFor(body.items);
+        if (!Number.isFinite(total) || total > 10_000_000_000) {
+          throw new Error('The invoice total is too large.');
+        }
+        onInvoice(await api.createInvoice(body));
+        onClose();
+      }
+    } catch (error) {
+      setError(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby="dialog-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
+    >
+      <form id="editor-form" onSubmit={submit}>
+        <div className="dialog-heading">
+          <div>
+            <p className="eyebrow">
+              {detail
+                ? 'INVOICE DETAILS'
+                : mode === 'invoice'
+                  ? 'MAKE YOUR WORK COUNT'
+                  : 'GROW YOUR ADDRESS BOOK'}
+            </p>
+            <h2 id="dialog-title">{title}</h2>
+          </div>
+          <button
+            className="icon-button"
+            type="button"
+            onClick={close}
+            disabled={saving}
+            aria-label="Close dialog"
+          >
+            ×
+          </button>
+        </div>
+        <fieldset className="form-fields" disabled={saving}>
+          {detail ? (
+            <InvoiceDetail invoice={mode} customers={customers} />
+          ) : mode === 'customer' ? (
+            <CustomerFields />
+          ) : (
+            <InvoiceFields
+              draft={draft}
+              customers={customers}
+              currency={currency}
+              onChange={setDraft}
+              onCustomer={() => {
+                setReturnToInvoice(true);
+                setMode('customer');
+                setError('');
+              }}
+            />
+          )}
+        </fieldset>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="dialog-footer">
+          <button className="button" type="button" onClick={close} disabled={saving}>
+            {detail ? 'Close' : returnToInvoice ? 'Back to invoice' : 'Cancel'}
+          </button>
+          {!detail && (
+            <button className="button primary" disabled={saving}>
+              {saving ? 'Creating…' : mode === 'invoice' ? 'Create invoice' : 'Add customer'}
+            </button>
+          )}
+        </div>
+      </form>
+    </dialog>
+  );
+}

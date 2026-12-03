@@ -22,7 +22,7 @@ This is an example project made to be used as a quick start into building OpenAP
 
 1. Run `npm run db:migrate:local` in this checkout, then `npm start` to start the local API and UI. Each worktree has its own local database.
 2. Open `http://localhost:8787/` for the Ledger invoice UI. Swagger is available at `http://localhost:8787/docs`.
-3. Changes to the Worker or the static UI in `public/` are picked up by Wrangler; refresh your browser to see them.
+3. Changes to the Worker or the Astro UI in `frontend/` are picked up by Wrangler; refresh your browser to see them.
 
 The UI lists invoices with search and status filters, shows invoice details, and
 provides forms for creating draft invoices and adding customers. Invoice totals
@@ -42,16 +42,25 @@ entry, and editing records remain API-only. Search and customer selection load a
 API pages. Invoice amounts use their stored currency and customer snapshots;
 summary totals exclude drafts and account for partial payments by currency.
 
-The UI is served directly by the authenticated Hono Worker. A shared esbuild step
-in `scripts/worker-bundle.mjs` embeds `public/` as text, with the browser script
-imported through a typed alias. Wrangler's custom build writes the executable to
-`.wrangler/build/worker.js`; development watches the source, public assets, and
-build scripts. This avoids the Static Assets router's `ctx.access` limitation and
-keeps HTML, CSS, JavaScript, docs, and APIs behind the same login guard.
+The frontend uses Astro with a React dashboard island. `frontend/pages/index.astro`
+defines the page; `frontend/components/` contains the dashboard, records, settings,
+and editor components. Typed API calls and display calculations live in
+`frontend/lib/`; API record types are derived from the backend schemas. The
+existing styles live in `frontend/styles/global.css`.
 
-Tests cover UI loading and company setup, pagination, invoice display, and the
-frontend's settings/customer/draft requests against the actual local D1 Worker.
-The runtime tests build the same Worker bundle used for deployment.
+Wrangler's custom build runs `astro build` and embeds its generated HTML, CSS,
+and browser bundles through `scripts/worker-bundle.mjs`. The output is stored in
+`.wrangler/frontend/`, and the executable Worker in `.wrangler/build/worker.js`.
+Development watches the frontend, Worker, configuration, and build scripts.
+Every generated asset is served by the authenticated Hono Worker. This preserves
+the Cloudflare Access guard despite the Static Assets router's `ctx.access`
+limitation.
+
+`npm run check:ui` checks Astro and frontend TypeScript. `npm run test:ui` runs
+Vitest and React Testing Library against the rendered dashboard, including forms
+connected to an isolated local D1 Worker. Access tests verify that the generated
+HTML and every JavaScript/CSS bundle require authentication. The runtime tests
+build the same Worker bundle used for deployment. Development and CI use Node.js 24.
 
 ## GitHub Actions
 

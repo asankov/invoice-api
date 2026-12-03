@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
-import { buildWorker } from '../scripts/worker-bundle.mjs';
+import { buildWorker, frontendAssets } from '../scripts/worker-bundle.mjs';
 import { Miniflare, Log, LogLevel } from 'miniflare';
 
 let anonymous, authenticated;
@@ -36,8 +36,7 @@ test('all pages, docs, schema, assets, APIs, and unknown routes require Access',
     '/',
     '/docs',
     '/openapi.json',
-    '/styles.css',
-    '/app.js',
+    ...Object.keys(await frontendAssets()),
     '/api/dashboard',
     '/api/customers',
     '/api/products',
@@ -84,17 +83,16 @@ test('runtime-authenticated requests reach docs, schema, and API handlers', asyn
   await response.text();
 });
 
-test('the frontend and its assets are served by the guarded Worker', async () => {
-  for (const [path, contentType, content] of [
-    ['/', 'text/html', 'settings-form'],
-    ['/app.js', 'text/javascript', 'async function collection'],
-    ['/styles.css', 'text/css', '.sidebar'],
-  ]) {
+test('Astro HTML and every generated asset are served by the guarded Worker', async () => {
+  const assets = await frontendAssets();
+  assert(Object.keys(assets).some((path) => path.startsWith('/_astro/') && path.endsWith('.js')));
+  assert(assets['/'].content.includes('astro-island'));
+  for (const [path, asset] of Object.entries(assets)) {
     const response = await authenticated.dispatchFetch(`http://localhost${path}`);
     assert.equal(response.status, 200, path);
-    assert(response.headers.get('content-type').startsWith(contentType));
+    assert.equal(response.headers.get('content-type'), asset.contentType);
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
     assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
-    assert((await response.text()).includes(content));
+    assert.equal(await response.text(), asset.content);
   }
 });

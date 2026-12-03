@@ -1,10 +1,32 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { build } from 'esbuild';
 
-// One bundler for deployment and runtime tests. Browser assets are imported as
-// text, so the browser script never executes inside the server's module graph.
+// Keep generated Astro HTML and browser bundles behind the Worker's Access guard.
+// The Static Assets router does not forward ctx.access to the user Worker.
+export async function frontendAssets(directory = '.wrangler/frontend') {
+  const assets = {};
+  const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript' };
+  for (const entry of await readdir(directory, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) {
+      continue;
+    }
+    const file = path.join(entry.parentPath, entry.name);
+    const relative = path.relative(directory, file).split(path.sep).join('/');
+    const type = types[path.extname(file)];
+    if (!type) {
+      throw new Error(`Unsupported frontend asset: ${relative}`);
+    }
+    assets[relative === 'index.html' ? '/' : `/${relative}`] = {
+      content: await readFile(file, 'utf8'),
+      contentType: `${type}; charset=utf-8`,
+    };
+  }
+  return assets;
+}
+
 export async function buildWorker() {
+  const assets = await frontendAssets();
   const bundle = await build({
     entryPoints: ['src/index.ts'],
     bundle: true,
@@ -12,15 +34,17 @@ export async function buildWorker() {
     format: 'esm',
     platform: 'browser',
     target: 'es2024',
-    alias: { 'ui-app-source': path.resolve('public/app.js') },
-    loader: { '.html': 'text', '.css': 'text' },
     plugins: [
       {
-        name: 'browser-script-as-text',
+        name: 'astro-assets',
         setup(build) {
-          build.onLoad({ filter: /[/\\]public[/\\]app\.js$/ }, async ({ path }) => ({
-            contents: await readFile(path, 'utf8'),
-            loader: 'text',
+          build.onResolve({ filter: /^ui-assets$/ }, () => ({
+            path: 'ui-assets',
+            namespace: 'astro-assets',
+          }));
+          build.onLoad({ filter: /.*/, namespace: 'astro-assets' }, () => ({
+            contents: `export default ${JSON.stringify(assets)}`,
+            loader: 'js',
           }));
         },
       },

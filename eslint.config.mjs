@@ -1,26 +1,17 @@
 import js from '@eslint/js';
 import { defineConfig } from 'eslint/config';
 import tseslint from 'typescript-eslint';
+import reactHooks from 'eslint-plugin-react-hooks';
 
 export default defineConfig(
   {
-    files: ['src/**/*.ts'],
+    files: ['src/**/*.ts', 'frontend/**/*.ts', 'frontend/**/*.tsx'],
     extends: [js.configs.recommended, tseslint.configs.recommended],
-    rules: {
-      curly: ['error', 'all'],
-      'one-var': ['error', 'never'],
-    },
+    rules: { curly: ['error', 'all'], 'one-var': ['error', 'never'] },
   },
   {
-    files: ['public/**/*.js'],
-    extends: [js.configs.recommended],
-    languageOptions: {
-      globals: Object.fromEntries(
-        ['document', 'window', 'location', 'fetch', 'FormData', 'setTimeout', 'clearTimeout'].map(
-          (name) => [name, 'readonly'],
-        ),
-      ),
-    },
-    rules: { curly: ['error', 'all'], 'one-var': ['error', 'never'] },
+    files: ['frontend/**/*.tsx'],
+    plugins: { 'react-hooks': reactHooks },
+    rules: { 'react-hooks/rules-of-hooks': 'error', 'react-hooks/exhaustive-deps': 'error' },
   },
 );

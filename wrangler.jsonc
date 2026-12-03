@@ -13,8 +13,8 @@
 	"upload_source_maps": true,
 	"no_bundle": true,
 	"build": {
-		"command": "node scripts/build-worker.mjs",
-		"watch_dir": ["src", "public", "scripts"]
+		"command": "npm run build:ui && node scripts/build-worker.mjs",
+		"watch_dir": ["src", "frontend", "scripts", "astro.config.mjs"]
 	},
 	// Local development only. Production must authenticate through Cloudflare Access.
 	"access": {
