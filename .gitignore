@@ -168,3 +168,19 @@ dist
 
 # Astro generated types
 .astro/
+
+# Terraform (commit .terraform.lock.hcl, but never state, plans or credentials)
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
