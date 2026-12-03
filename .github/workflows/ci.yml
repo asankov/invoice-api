@@ -1,8 +1,8 @@
 name: CI
 
 on:
-  push:
-    paths: &app_paths
+  pull_request:
+    paths:
       - 'src/**'
       - 'frontend/**'
       - 'scripts/**'
@@ -20,8 +20,6 @@ on:
       - '.prettierignore'
       - '.github/workflows/ci.yml'
       - '.github/workflows/deploy.yml'
-  pull_request:
-    paths: *app_paths
   workflow_call:
 
 permissions:
