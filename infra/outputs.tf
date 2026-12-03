@@ -12,3 +12,8 @@ output "database_id" {
   description = "D1 UUID; must match d1_databases[0].database_id in wrangler.jsonc."
   value       = cloudflare_d1_database.invoicer.id
 }
+
+output "state_bucket_name" {
+  description = "Private R2 bucket containing Terraform state and its lock file."
+  value       = cloudflare_r2_bucket.terraform_state.name
+}

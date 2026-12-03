@@ -10,13 +10,13 @@ This is an example project made to be used as a quick start into building OpenAP
 1. Sign up for [Cloudflare Workers](https://workers.dev). The free tier is more than enough for most use cases.
 2. Clone this project and install dependencies with `npm install`
 3. Run `wrangler login` to login to your Cloudflare account in wrangler
-4. Follow [Infrastructure setup](infra/README.md) to import or provision the Cloudflare resources, then run `npm run db:migrate:remote` and `npm run deploy` to publish the API.
+4. Run `npm run db:migrate:remote` and `npm run deploy` to publish the API. See [Infrastructure](infra/README.md) for Terraform configuration and access to remote state.
 
 ## Infrastructure
 
 [infra/](infra/README.md) contains Terraform for the `api` Worker, its observability
-and workers.dev settings, and the `invoicer` D1 database. It includes commands to
-import the existing resources. Wrangler continues to deploy application versions,
+and workers.dev settings, the `invoicer` D1 database, and a private R2 state bucket.
+Production Terraform state is stored in R2 with locking. Wrangler continues to deploy application versions,
 static assets and bindings, and to apply SQL migrations. Infrastructure changes
 are planned and applied manually; CI validates Terraform without account credentials.
 
