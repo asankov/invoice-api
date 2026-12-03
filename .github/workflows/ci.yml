@@ -2,7 +2,43 @@ name: CI
 
 on:
   push:
+    paths:
+      - 'src/**'
+      - 'frontend/**'
+      - 'scripts/**'
+      - 'migrations/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'wrangler.jsonc'
+      - 'worker-configuration.d.ts'
+      - 'tsconfig.json'
+      - 'astro.config.mjs'
+      - 'vitest.config.mts'
+      - 'eslint.config.mjs'
+      - '.prettierrc.json'
+      - '.prettierignore'
+      - '.github/workflows/ci.yml'
+      - '.github/workflows/deploy.yml'
   pull_request:
+    paths:
+      - 'src/**'
+      - 'frontend/**'
+      - 'scripts/**'
+      - 'migrations/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'wrangler.jsonc'
+      - 'worker-configuration.d.ts'
+      - 'tsconfig.json'
+      - 'astro.config.mjs'
+      - 'vitest.config.mts'
+      - 'eslint.config.mjs'
+      - '.prettierrc.json'
+      - '.prettierignore'
+      - '.github/workflows/ci.yml'
+      - '.github/workflows/deploy.yml'
   workflow_call:
 
 permissions:

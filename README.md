@@ -74,7 +74,11 @@ build the same Worker bundle used for deployment. Development and CI use Node.js
 ## GitHub Actions
 
 `.github/workflows/ci.yml` runs lint, a type-checked Worker build, schema and endpoint tests,
-and local D1 migrations on every push and pull request. Run the same checks locally
+and local D1 migrations on pushes and pull requests that change the app source,
+frontend, migrations, tests, build configuration, dependencies, or app workflows.
+Documentation-only and Terraform-only changes skip standalone app CI. The
+production deployment still calls the reusable app CI workflow before Terraform.
+Run the same checks locally
 with `npm run lint`, `npm run build`, `npm test`, and `npm run db:migrate:local`.
 Lint includes ESLint and Prettier formatting checks. Run `npm run lint:fix` to fix
 lint violations and format the source, frontend, build scripts, and JavaScript tests; `npm run format`
