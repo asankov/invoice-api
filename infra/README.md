@@ -84,18 +84,19 @@ terraform -chdir=infra apply changes.tfplan
 Keep observability and public URL settings aligned with `wrangler.jsonc` if you
 change them: Wrangler can also write these settings during deployment. Its
 current configuration enables observability and defaults to workers.dev routing.
-Local applies remain available. Pushes to `main` that change `infra/` generate
-a plan automatically and require approval for changes before applying it.
+Local applies remain available. Every push to `main` generates a plan
+automatically and requires approval for infrastructure changes before applying it.
 
 ## GitHub Actions
 
 `.github/workflows/terraform.yml` runs standalone validation on pushes and pull
 requests using GitHub's native `paths: ['infra/**']` filter. App CI is separate.
 
-On `main`, `.github/workflows/deploy.yml` calls the same Terraform workflow with
-production deployment enabled when the push changes `infra/`. This call is an
-explicit dependency of the app deployment, so mixed app/infra changes always
-apply infrastructure first. App-only pushes skip the call:
+On every push to `main`, `.github/workflows/deploy.yml` calls the same Terraform
+workflow with production deployment enabled. The app deployment uses
+`needs: terraform`, so Terraform completes before D1 migrations and Wrangler
+deployment. App-only pushes also run a plan; no-change plans proceed without
+approval:
 
 1. Run app CI, then validate Terraform in the reusable workflow.
 2. Initialize the R2 backend, generate a saved plan, and publish its text in the
@@ -110,10 +111,6 @@ Manual approval uses the environment's **required reviewers** setting.
 Keep self-review allowed if you need to
 approve your own pushes. Configure reviewers under **Settings → Environments →
 terraform-production**.
-
-GitHub's `paths` filter applies to push and pull request triggers, not reusable
-workflow calls. The production workflow therefore keeps a small `infra/` change
-check to decide whether to call Terraform; job dependencies enforce the order.
 
 Repository secrets used by plan and apply:
 
