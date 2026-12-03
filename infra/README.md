@@ -84,11 +84,15 @@ a plan automatically and require approval for changes before applying it.
 
 ## GitHub Actions
 
-The production workflow runs after every push to `main`. Terraform jobs run only
-when the push changes `infra/`; app-only pushes proceed through application CI
-and Wrangler deployment without Terraform:
+`.github/workflows/terraform.yml` runs standalone validation on pushes and pull
+requests using GitHub's native `paths: ['infra/**']` filter. App CI is separate.
 
-1. Run the existing CI checks, including Terraform formatting and validation.
+On `main`, `.github/workflows/deploy.yml` calls the same Terraform workflow with
+production deployment enabled when the push changes `infra/`. This call is an
+explicit dependency of the app deployment, so mixed app/infra changes always
+apply infrastructure first. App-only pushes skip the call:
+
+1. Run app CI, then validate Terraform in the reusable workflow.
 2. Initialize the R2 backend, generate a saved plan, and publish its text in the
    workflow summary. The binary plan is retained as a workflow artifact for seven days.
 3. If there are changes, wait for approval through the `terraform-production`
@@ -101,6 +105,10 @@ Manual approval uses the environment's **required reviewers** setting.
 Keep self-review allowed if you need to
 approve your own pushes. Configure reviewers under **Settings → Environments →
 terraform-production**.
+
+GitHub's `paths` filter applies to push and pull request triggers, not reusable
+workflow calls. The production workflow therefore keeps a small `infra/` change
+check to decide whether to call Terraform; job dependencies enforce the order.
 
 Repository secrets used by plan and apply:
 

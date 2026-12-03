@@ -17,113 +17,47 @@ jobs:
   checks:
     uses: ./.github/workflows/ci.yml
 
-  terraform_plan:
-    name: Plan production infrastructure
-    needs: checks
-    if: needs.checks.outputs.infra_changed == 'true'
+  changes:
+    name: Check whether infrastructure must run first
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      TF_IN_AUTOMATION: 'true'
-      TF_INPUT: 'false'
-      TF_VAR_cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      TF_VAR_preview_urls_enabled: ${{ vars.TERRAFORM_PREVIEW_URLS_ENABLED || 'true' }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-      AWS_ENDPOINT_URL_S3: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+    timeout-minutes: 5
     outputs:
-      has_changes: ${{ steps.plan.outputs.has_changes }}
-      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      infra_changed: ${{ steps.diff.outputs.infra_changed }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.sha }}
-      - uses: hashicorp/setup-terraform@v4
-        with:
-          terraform_version: '1.14.6'
-          terraform_wrapper: false
-      - name: Verify credentials are configured
+          fetch-depth: 0
+      - name: Check this push for infrastructure changes
+        id: diff
+        env:
+          BASE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
         run: |
-          for name in TF_VAR_cloudflare_account_id CLOUDFLARE_API_TOKEN AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
-            if [[ -z "${!name}" ]]; then
-              echo "::error::Missing required credential: $name"
-              exit 1
+          infra_changed=true
+          if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            if git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- infra/; then
+              infra_changed=false
             fi
-          done
-      - name: Initialize Terraform
-        run: terraform -chdir=infra init -input=false -lockfile=readonly
-      - name: Save production plan
-        id: plan
-        run: |
-          set +e
-          terraform -chdir=infra plan -input=false -no-color -lock-timeout=60s -detailed-exitcode -out=production.tfplan
-          status=$?
-          set -e
-          case "$status" in
-            0) echo "has_changes=false" >> "$GITHUB_OUTPUT" ;;
-            2) echo "has_changes=true" >> "$GITHUB_OUTPUT" ;;
-            *) exit "$status" ;;
-          esac
-          terraform -chdir=infra show -no-color production.tfplan > infra/production-plan.txt
-          {
-            echo '### Production Terraform plan'
-            echo "Commit: $GITHUB_SHA"
-            echo '```terraform'
-            cat infra/production-plan.txt
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload saved plan
-        id: upload
-        uses: actions/upload-artifact@v7
-        with:
-          name: terraform-plan-${{ github.sha }}-${{ github.run_attempt }}
-          path: infra/production.tfplan
-          if-no-files-found: error
-          retention-days: 7
+          fi
+          echo "infra_changed=$infra_changed" >> "$GITHUB_OUTPUT"
 
-  terraform_apply:
-    name: Apply approved production plan
-    needs: terraform_plan
-    if: needs.terraform_plan.outputs.has_changes == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    environment:
-      name: terraform-production
-      url: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
-    env:
-      TF_IN_AUTOMATION: 'true'
-      TF_INPUT: 'false'
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-      AWS_ENDPOINT_URL_S3: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-      - uses: hashicorp/setup-terraform@v4
-        with:
-          terraform_version: '1.14.6'
-          terraform_wrapper: false
-      - name: Download this run's saved plan
-        uses: actions/download-artifact@v8
-        with:
-          artifact-ids: ${{ needs.terraform_plan.outputs.artifact_id }}
-          path: infra
-      - name: Initialize Terraform
-        run: terraform -chdir=infra init -input=false -lockfile=readonly
-      - name: Apply saved plan
-        run: terraform -chdir=infra apply -input=false -no-color -lock-timeout=60s production.tfplan
+  terraform:
+    name: Deploy infrastructure
+    needs: [checks, changes]
+    if: needs.changes.outputs.infra_changed == 'true'
+    uses: ./.github/workflows/terraform.yml
+    with:
+      deploy: true
+    secrets: inherit
 
   deploy:
     name: Migrate D1 and deploy Worker
-    needs: [checks, terraform_plan, terraform_apply]
+    needs: [checks, changes, terraform]
     if: >-
       ${{ always() && !cancelled() && needs.checks.result == 'success' &&
-          (needs.checks.outputs.infra_changed == 'false' ||
-           (needs.terraform_plan.result == 'success' &&
-            (needs.terraform_apply.result == 'success' || needs.terraform_apply.result == 'skipped'))) }}
+          needs.changes.result == 'success' &&
+          (needs.terraform.result == 'success' ||
+           (needs.changes.outputs.infra_changed == 'false' && needs.terraform.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

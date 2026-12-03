@@ -81,8 +81,12 @@ lint violations and format the source, frontend, build scripts, and JavaScript t
 only applies formatting. ESLint requires braces and separate variable declarations.
 The checks use Node.js 24 and Python 3.14; the Python tests have no pip dependencies.
 
-`.github/workflows/deploy.yml` runs on pushes to `main`. After CI passes, pushes
-that change `infra/` save a Terraform plan in the workflow summary. If infrastructure
+`.github/workflows/terraform.yml` uses native `paths: ['infra/**']` filters for
+push and pull request validation. The app CI workflow contains no Terraform jobs.
+
+`.github/workflows/deploy.yml` runs on pushes to `main`. After app CI passes, it
+calls the reusable Terraform workflow when `infra/` changed. Terraform saves a
+plan in the workflow summary. If infrastructure
 changes are needed, the `terraform-production` environment waits for manual
 approval, then applies that exact saved plan. A plan with no changes skips the
 approval and apply jobs. The workflow then applies production D1 migrations and
