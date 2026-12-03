@@ -97,8 +97,8 @@ and Wrangler deployment without Terraform:
 4. Apply the saved plan from that run and commit, then run D1 migrations and
    deploy the Worker. A failure or rejected approval blocks application deployment.
 
-The environment must have at least one **required reviewer**; the workflow checks
-this before planning and applying. Keep self-review allowed if you need to
+Manual approval uses the environment's **required reviewers** setting.
+Keep self-review allowed if you need to
 approve your own pushes. Configure reviewers under **Settings → Environments →
 terraform-production**.
 

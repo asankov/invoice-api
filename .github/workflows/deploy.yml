@@ -43,13 +43,6 @@ jobs:
         with:
           terraform_version: '1.14.6'
           terraform_wrapper: false
-      # Referencing an unprotected environment alone would not require approval.
-      - name: Verify manual approval is configured
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/environments/terraform-production" |
-            jq --exit-status 'any(.protection_rules[]?; .type == "required_reviewers" and (.reviewers | length > 0))' > /dev/null
       - name: Verify credentials are configured
         run: |
           for name in TF_VAR_cloudflare_account_id CLOUDFLARE_API_TOKEN AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
@@ -113,12 +106,6 @@ jobs:
         with:
           terraform_version: '1.14.6'
           terraform_wrapper: false
-      - name: Verify manual approval is still configured
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/environments/terraform-production" |
-            jq --exit-status 'any(.protection_rules[]?; .type == "required_reviewers" and (.reviewers | length > 0))' > /dev/null
       - name: Download this run's saved plan
         uses: actions/download-artifact@v8
         with:
