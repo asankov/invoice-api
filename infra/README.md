@@ -89,8 +89,9 @@ automatically and requires approval for infrastructure changes before applying i
 
 ## GitHub Actions
 
-`.github/workflows/terraform.yml` runs standalone validation on pushes and pull
-requests using GitHub's native `paths: ['infra/**']` filter. App CI is separate.
+`.github/workflows/terraform.yml` runs standalone validation on pull requests
+using GitHub's native `paths: ['infra/**']` filter. App CI is separate. Neither
+CI workflow starts independently on pushes; Deploy calls them on `main`.
 
 On every push to `main`, `.github/workflows/deploy.yml` calls the same Terraform
 workflow with production deployment enabled. The app deployment uses
@@ -136,7 +137,7 @@ the seven-day plan artifact has expired. Apply never generates a replacement pla
 Production state is stored in the R2 backend. State files, backups, plans,
 credentials, and `.terraform/` are ignored by Git.
 
-For pushes and pull requests that change `infra/`, CI runs formatting, provider
+For pull requests that change `infra/`, CI runs formatting, provider
 initialization with the committed lockfile, and validation without Cloudflare credentials. Production
 plan/apply additionally uses the repository secrets above. Run the credential-free
 checks locally with:

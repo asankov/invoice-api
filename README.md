@@ -74,7 +74,7 @@ build the same Worker bundle used for deployment. Development and CI use Node.js
 ## GitHub Actions
 
 `.github/workflows/ci.yml` runs lint, a type-checked Worker build, schema and endpoint tests,
-and local D1 migrations on pushes and pull requests that change the app source,
+and local D1 migrations on pull requests that change the app source,
 frontend, migrations, tests, build configuration, dependencies, or app workflows.
 Documentation-only and Terraform-only changes skip standalone app CI. The
 production deployment still calls the reusable app CI workflow before Terraform.
@@ -85,8 +85,10 @@ lint violations and format the source, frontend, build scripts, and JavaScript t
 only applies formatting. ESLint requires braces and separate variable declarations.
 The checks use Node.js 24 and Python 3.14; the Python tests have no pip dependencies.
 
-`.github/workflows/terraform.yml` uses native `paths: ['infra/**']` filters for
-push and pull request validation. The app CI workflow contains no Terraform jobs.
+`.github/workflows/terraform.yml` uses a native `paths: ['infra/**']` filter for
+pull request validation. Both CI workflows also support reusable calls; neither
+starts independently on pushes. Only Deploy starts on pushes to `main` and
+calls each workflow once. The app CI workflow contains no Terraform jobs.
 
 `.github/workflows/deploy.yml` runs on pushes to `main`. After app CI passes, it
 calls the reusable Terraform workflow on every push. Terraform saves a plan
