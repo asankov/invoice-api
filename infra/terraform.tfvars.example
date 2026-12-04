@@ -1,4 +1,5 @@
 cloudflare_account_id = "<your-account-id>"
+cloudflare_zone_id    = "<your-zone-id>"
 
 # Set to the current Worker preview URL setting before the first apply.
 preview_urls_enabled = true

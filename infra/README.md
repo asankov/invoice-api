@@ -7,6 +7,7 @@ Terraform manages every infrastructure resource declared by this repository:
 | Worker | `cloudflare_worker.api` | Name `api`, observability enabled, workers.dev enabled, configurable preview URLs |
 | D1 database | `cloudflare_d1_database.invoicer` | Name `invoicer`, Terraform deletion guard |
 | State bucket | `cloudflare_r2_bucket.terraform_state` | Private `invoice-api-terraform-state` bucket, Terraform deletion guard |
+| Custom domain | `cloudflare_workers_custom_domain.invoices` | `invoices.asankov.dev` routes to the `api` Worker |
 
 All resources use `prevent_destroy`. This blocks Terraform deletion/replacement
 while their resource blocks remain in configuration; it is not Cloudflare-side
@@ -19,7 +20,12 @@ Terraform does not upload code, replace a deployed version, or run migrations.
 This uses Cloudflare's beta `cloudflare_worker` resource, which supports
 [managing the Worker independently of Wrangler deployments](https://developers.cloudflare.com/workers/platform/infrastructure-as-code/).
 
-There are no custom domains, DNS records, zone routes, KV namespaces,
+Cloudflare creates the custom domain's DNS record and HTTPS certificate. The
+existing Worker-level Access policy covers this hostname when set to **All
+traffic**. The domain's `asankov.dev` zone must be active in the Worker account.
+The parent zone and its other DNS records remain managed outside this project.
+
+There are no separately managed DNS records, zone routes, KV namespaces,
 queues, or application storage buckets declared in this checkout. Resources
 configured only in the dashboard must be added separately if they exist.
 GitHub Actions secrets are supplied externally, as described in the root README.
@@ -31,7 +37,7 @@ to the existing infrastructure and remote state from the repository root:
 
 ```bash
 cp -n infra/terraform.tfvars.example infra/terraform.tfvars
-# Edit infra/terraform.tfvars with your Cloudflare account ID and current preview URL setting.
+# Edit infra/terraform.tfvars with your account ID, asankov.dev zone ID, and preview URL setting.
 export CLOUDFLARE_API_TOKEN='<your-token>'
 export CLOUDFLARE_ACCOUNT_ID='<your-account-id>'
 export AWS_ACCESS_KEY_ID='<r2-access-key-id>'
@@ -89,8 +95,15 @@ automatically and requires approval for infrastructure changes before applying i
 
 ## GitHub Actions
 
-`.github/workflows/terraform.yml` runs standalone validation on pushes and pull
-requests using GitHub's native `paths: ['infra/**']` filter. App CI is separate.
+`.github/workflows/terraform.yml` validates changes to `infra/`. Pull requests
+from this repository also run a plan against production state, shown in the
+workflow run summary and the **Plan infrastructure** job logs. Fork pull requests
+run validation only because repository secrets are unavailable to them. App CI
+is separate.
+
+PR plans preview the proposed changes without applying them. Only the production
+deployment uploads a binary plan for apply; after merge, it generates a fresh
+plan against the current state and requires approval if there are changes.
 
 On every push to `main`, `.github/workflows/deploy.yml` calls the same Terraform
 workflow with production deployment enabled. The app deployment uses
@@ -117,6 +130,7 @@ Repository secrets used by plan and apply:
 | Secret | Purpose |
 | --- | --- |
 | `CLOUDFLARE_ACCOUNT_ID` | Terraform account ID and R2 endpoint |
+| `CLOUDFLARE_ZONE_ID` | Zone ID for `asankov.dev`, used by the custom domain |
 | `CLOUDFLARE_API_TOKEN` | Worker, D1, and R2 bucket configuration access |
 | `R2_ACCESS_KEY_ID` | R2 S3 access key scoped to the state bucket |
 | `R2_SECRET_ACCESS_KEY` | Matching R2 secret key |
@@ -136,9 +150,9 @@ the seven-day plan artifact has expired. Apply never generates a replacement pla
 Production state is stored in the R2 backend. State files, backups, plans,
 credentials, and `.terraform/` are ignored by Git.
 
-For pushes and pull requests that change `infra/`, CI runs formatting, provider
-initialization with the committed lockfile, and validation without Cloudflare credentials. Production
-plan/apply additionally uses the repository secrets above. Run the credential-free
+For changes to `infra/`, CI runs formatting, provider initialization with the
+committed lockfile, and validation without Cloudflare credentials. PR plans and
+production plan/apply additionally use the repository secrets above. Run the credential-free
 checks locally with:
 
 ```bash

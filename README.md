@@ -15,7 +15,8 @@ This is an example project made to be used as a quick start into building OpenAP
 ## Infrastructure
 
 [infra/](infra/README.md) contains Terraform for the `api` Worker, its observability
-and workers.dev settings, the `invoicer` D1 database, and a private R2 state bucket.
+and workers.dev settings, the `invoicer` D1 database, a private R2 state bucket,
+and the custom domain `https://invoices.asankov.dev/`.
 Production Terraform state is stored in R2 with locking. Wrangler continues to deploy application versions,
 static assets and bindings, and to apply SQL migrations. Every push to `main`
 generates a Terraform plan automatically; infrastructure changes require manual
@@ -86,7 +87,10 @@ only applies formatting. ESLint requires braces and separate variable declaratio
 The checks use Node.js 24 and Python 3.14; the Python tests have no pip dependencies.
 
 `.github/workflows/terraform.yml` uses native `paths: ['infra/**']` filters for
-push and pull request validation. The app CI workflow contains no Terraform jobs.
+standalone checks. Pull requests from this repository also run Terraform plan
+against production state and show the result in the workflow summary. Fork PRs
+run validation only. PRs never apply changes. The app CI workflow contains no
+Terraform jobs.
 
 `.github/workflows/deploy.yml` runs on pushes to `main`. After app CI passes, it
 calls the reusable Terraform workflow on every push. Terraform saves a plan
@@ -106,6 +110,8 @@ Actions**:
   Edit** and **Account / D1 / Edit**, scoped to the deployment account. Add
   **Zone / Workers Routes / Edit** if custom zone routes are configured later.
 - `CLOUDFLARE_ACCOUNT_ID`: the account containing the Worker and D1 database.
+- `CLOUDFLARE_ZONE_ID`: the zone ID for `asankov.dev`, used by Terraform to
+  attach `invoices.asankov.dev` to the Worker.
 - `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`: R2 credentials with **Object Read
   & Write** scoped to `invoice-api-terraform-state` for the Terraform backend.
 
