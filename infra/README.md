@@ -96,8 +96,10 @@ automatically and requires approval for infrastructure changes before applying i
 ## GitHub Actions
 
 `.github/workflows/terraform.yml` validates changes to `infra/`. Pull requests
-from this repository also run a plan against production state, shown in the
-workflow run summary and the **Plan infrastructure** job logs. Fork pull requests
+from this repository also run a plan against production state. A single PR
+comment updates with each plan: change counts, a resource table, and an expandable
+colored `diff` block. The same report appears on the workflow run's **Summary**
+page. Fork pull requests
 run validation only because repository secrets are unavailable to them. App CI
 is separate.
 
@@ -112,13 +114,16 @@ deployment. App-only pushes also run a plan; no-change plans proceed without
 approval:
 
 1. Run app CI, then validate Terraform in the reusable workflow.
-2. Initialize the R2 backend, generate a saved plan, and publish its text in the
-   workflow summary. The binary plan is retained as a workflow artifact for seven days.
+2. Initialize the R2 backend, generate a saved plan, and publish the formatted
+   report on the deployment run's **Summary** page. For merged PR commits, a
+   separate production-plan comment is also posted on the merged PR. Direct
+   pushes use the run summary. The binary plan is retained for seven days.
 3. If there are changes, wait for approval through the `terraform-production`
    environment. Open the run, review the plan summary, and select **Review
    deployments → Approve and deploy**. Plans with no changes skip approval and apply.
-4. Apply the saved plan from that run and commit, then run D1 migrations and
-   deploy the Worker. A failure or rejected approval blocks application deployment.
+4. Apply the saved plan from that run and commit, publish its result in the run
+   summary, then run D1 migrations and deploy the Worker. A failure or rejected
+   approval blocks application deployment.
 
 Manual approval uses the environment's **required reviewers** setting.
 Keep self-review allowed if you need to
@@ -137,6 +142,13 @@ Repository secrets used by plan and apply:
 
 The optional repository variable `TERRAFORM_PREVIEW_URLS_ENABLED` overrides the
 preview URL setting for production plans; it defaults to `true`.
+
+Plan comments link to the exact run and commit. Preview and production comments
+are kept separate; repeated runs update the matching bot comment. Large reports
+are abbreviated with a link to the full run. Resource counts come from Terraform's
+JSON plan, while the diff uses its human-readable output with sensitive values
+redacted. Raw JSON values are not posted. Report formatting and publishing logic
+are checked with `node --test infra/plan-report.test.cjs` during validation.
 
 The existing production concurrency group covers checks, planning, approval,
 apply, and application deployment. A run waiting for approval therefore holds
