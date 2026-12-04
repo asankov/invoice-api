@@ -12,8 +12,14 @@ export const Money = z
     'Amounts must have at most two decimal places',
   );
 const Text = z.string().trim().min(1).max(2000);
-export const BilingualText = z.object({ bg: Text, en: Text });
-export const BilingualAddress = z.object({ bg: Text.nullish(), en: Text.nullish() });
+const OptionalBulgarian = z
+  .string()
+  .trim()
+  .max(2000)
+  .transform((value) => value || null)
+  .nullish();
+export const BilingualText = z.object({ bg: OptionalBulgarian, en: Text });
+export const BilingualAddress = z.object({ bg: OptionalBulgarian, en: Text.nullish() });
 export const ProductCurrency = z.enum(['USD', 'EUR']);
 export const ProductInput = z.object({
   name: BilingualText,

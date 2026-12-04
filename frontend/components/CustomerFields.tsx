@@ -1,28 +1,37 @@
 import Field from './Field';
+import type { Language } from './LanguageSwitch';
 
-export default function CustomerFields() {
+export default function CustomerFields({ language }: { language: Language }) {
   return (
     <>
       <p className="form-note">
-        Add both name translations so your invoices are ready in either language. Addresses are
-        optional.
+        English name is required. Bulgarian translations and addresses are optional.
       </p>
       <div className="field-grid">
-        <Field label="Name · English" name="name-en" placeholder="Company or full name" />
+        <Field
+          hidden={language !== 'en'}
+          label="Name · English"
+          name="name-en"
+          placeholder="Company or full name"
+        />
         <Field
           label="Name · Bulgarian"
+          hidden={language !== 'bg'}
+          required={false}
           name="name-bg"
           placeholder="Име на фирма или лице"
           lang="bg"
         />
         <Field
           label="Address · English"
+          hidden={language !== 'en'}
           name="address-en"
           required={false}
           placeholder="Street, city, postal code"
         />
         <Field
           label="Address · Bulgarian"
+          hidden={language !== 'bg'}
           name="address-bg"
           required={false}
           placeholder="Улица, град, пощенски код"

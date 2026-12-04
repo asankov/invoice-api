@@ -45,7 +45,7 @@ export async function createProduct(db: D1Database, input: z.infer<typeof Produc
     )
     .bind(
       crypto.randomUUID(),
-      input.name.bg,
+      input.name.bg ?? null,
       input.name.en,
       Math.round(input.price * 100),
       input.currency,
@@ -56,8 +56,8 @@ export async function createProduct(db: D1Database, input: z.infer<typeof Produc
 
 export async function editProduct(db: D1Database, id: string, input: z.infer<typeof ProductPatch>) {
   const fields: string[] = [];
-  const values: (string | number)[] = [];
-  const set = (column: string, value: string | number | undefined) => {
+  const values: (string | number | null)[] = [];
+  const set = (column: string, value: string | number | null | undefined) => {
     if (value !== undefined) {
       fields.push(`${column} = ?`);
       values.push(value);

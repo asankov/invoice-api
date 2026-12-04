@@ -900,3 +900,36 @@ h2 {
   margin: 0;
   min-width: 0;
 }
+
+.field[hidden] {
+  display: none;
+}
+.language-switch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 20px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f5f5f3;
+}
+.language-switch button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: #777;
+  font-weight: 600;
+}
+.language-switch button[aria-pressed='true'] {
+  background: #fff;
+  border-color: var(--line);
+  color: #222;
+  box-shadow: 0 1px 3px #0000000a;
+}
+.language-switch button:hover {
+  color: #222;
+}

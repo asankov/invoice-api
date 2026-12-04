@@ -105,6 +105,88 @@ beforeEach(() => {
 });
 
 describe('Astro dashboard island', () => {
+  it('switches customer forms, retains both languages, and reveals missing English on submit', async () => {
+    const fetch = mockApi();
+    render(<Dashboard />);
+    await loaded();
+    await userEvent.click(screen.getAllByRole('button', { name: /New invoice/ })[0]!);
+    await userEvent.click(screen.getByRole('button', { name: '+ Add a new customer' }));
+    expect(screen.queryByRole('textbox', { name: /Name · Bulgarian/ })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'BG', exact: true }));
+    expect(screen.queryByRole('textbox', { name: 'Name · English' })).toBeNull();
+    const bg = screen.getByRole('textbox', { name: /Name · Bulgarian/ }) as HTMLInputElement;
+    expect(bg.required).toBe(false);
+    await userEvent.type(bg, 'Клиент');
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Add customer' }),
+    );
+    expect((await screen.findByRole('alert')).textContent).toContain('English');
+    expect(fetch.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+    await userEvent.type(screen.getByRole('textbox', { name: 'Name · English' }), 'Customer');
+    await userEvent.click(screen.getByRole('button', { name: 'BG', exact: true }));
+    expect(
+      (screen.getByRole('textbox', { name: /Name · Bulgarian/ }) as HTMLInputElement).value,
+    ).toBe('Клиент');
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Add customer' }),
+    );
+    await screen.findByRole('button', { name: 'Create invoice' });
+    const request = fetch.mock.calls.find(
+      ([url, init]) => url === '/api/customers' && init?.method === 'POST',
+    );
+    expect(JSON.parse(String(request?.[1]?.body)).name).toEqual({ en: 'Customer', bg: 'Клиент' });
+  });
+
+  it('preserves invoice descriptions when switching languages and adding lines', async () => {
+    mockApi({ customers: [customer] });
+    render(<Dashboard />);
+    await loaded();
+    await userEvent.click(screen.getAllByRole('button', { name: /New invoice/ })[0]!);
+    await userEvent.type(screen.getByRole('textbox', { name: 'Description · English' }), 'Design');
+    await userEvent.click(screen.getByRole('button', { name: 'BG', exact: true }));
+    expect(screen.queryByRole('textbox', { name: 'Description · English' })).toBeNull();
+    await userEvent.type(
+      screen.getByRole('textbox', { name: /Description · Bulgarian/ }),
+      'Дизайн',
+    );
+    await userEvent.click(screen.getByRole('button', { name: '+ Add line item' }));
+    expect(screen.getAllByRole('textbox', { name: /Description · Bulgarian/ })).toHaveLength(2);
+    await userEvent.click(screen.getByRole('button', { name: 'EN', exact: true }));
+    expect(
+      (screen.getAllByRole('textbox', { name: 'Description · English' })[0] as HTMLInputElement)
+        .value,
+    ).toBe('Design');
+    await userEvent.click(screen.getByRole('button', { name: 'BG', exact: true }));
+    expect(
+      (screen.getAllByRole('textbox', { name: /Description · Bulgarian/ })[0] as HTMLInputElement)
+        .value,
+    ).toBe('Дизайн');
+  });
+
+  it('saves English-only settings from the Bulgarian form and returns to English for missing required input', async () => {
+    const fetch = mockApi({ settingsStatus: 404 });
+    location.hash = '#settings';
+    render(<Dashboard />);
+    await screen.findByRole('button', { name: 'Save company settings' });
+    await userEvent.click(screen.getByRole('button', { name: 'BG', exact: true }));
+    expect(screen.queryByRole('textbox', { name: 'Company name · English' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Save company settings' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('English');
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'Company name · English' }),
+      'Company',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'BG', exact: true }));
+    expect(
+      (screen.getByRole('textbox', { name: /Company name · Bulgarian/ }) as HTMLInputElement)
+        .required,
+    ).toBe(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Save company settings' }));
+    await screen.findByRole('button', { name: 'Save changes' });
+    const request = fetch.mock.calls.find(([, init]) => init?.method === 'PUT');
+    expect(JSON.parse(String(request?.[1]?.body)).companyName).toEqual({ en: 'Company', bg: '' });
+  });
+
   it('handles first-time company setup and saves bilingual settings with nullable addresses', async () => {
     const fetch = mockApi({ settingsStatus: 404 });
     render(<Dashboard />);
@@ -115,9 +197,11 @@ describe('Astro dashboard island', () => {
     fireEvent.change(screen.getByLabelText('Company name · English'), {
       target: { value: 'Studio & Co' },
     });
-    fireEvent.change(screen.getByLabelText('Company name · Bulgarian'), {
+    await userEvent.click(screen.getByRole('button', { name: 'BG', exact: true }));
+    fireEvent.change(screen.getByLabelText(/Company name · Bulgarian/), {
       target: { value: 'Студио' },
     });
+    await userEvent.click(screen.getByRole('button', { name: 'EN', exact: true }));
     await userEvent.click(screen.getByRole('button', { name: 'Save company settings' }));
     await screen.findByRole('button', { name: 'Save changes' });
     const request = fetch.mock.calls.find(([, init]) => init?.method === 'PUT');
@@ -154,16 +238,16 @@ describe('Astro dashboard island', () => {
       false,
     );
   });
-  it('rejects whitespace-only translations before sending settings', async () => {
+  it('rejects a whitespace-only English name before sending settings', async () => {
     const fetch = mockApi();
     location.hash = '#settings';
     render(<Dashboard />);
     await screen.findByRole('button', { name: 'Save changes' });
-    fireEvent.change(screen.getByLabelText('Company name · Bulgarian'), {
+    fireEvent.change(screen.getByLabelText('Company name · English'), {
       target: { value: '   ' },
     });
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('both languages');
+    expect((await screen.findByRole('alert')).textContent).toContain('English');
     expect(fetch.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false);
   });
 
@@ -242,9 +326,11 @@ describe('Astro dashboard island', () => {
     fireEvent.change(screen.getByLabelText('Description · English'), {
       target: { value: 'Design services' },
     });
-    fireEvent.change(screen.getByLabelText('Description · Bulgarian'), {
+    await userEvent.click(screen.getByRole('button', { name: 'BG', exact: true }));
+    fireEvent.change(screen.getByLabelText(/Description · Bulgarian/), {
       target: { value: 'Дизайн услуги' },
     });
+    await userEvent.click(screen.getByRole('button', { name: 'EN', exact: true }));
     fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '1.5' } });
     fireEvent.change(screen.getByLabelText('Unit price · EUR'), { target: { value: '0.67' } });
     expect(within(screen.getByRole('dialog')).getByText('€1.01')).toBeTruthy();
@@ -253,7 +339,9 @@ describe('Astro dashboard island', () => {
     expect((screen.getByLabelText('Quantity') as HTMLInputElement).value).toBe('1.5');
     await userEvent.click(screen.getByRole('button', { name: '+ Add a new customer' }));
     await userEvent.type(screen.getByLabelText('Name · English'), 'Customer');
-    await userEvent.type(screen.getByLabelText('Name · Bulgarian'), 'Клиент');
+    await userEvent.click(screen.getByRole('button', { name: 'BG', exact: true }));
+    await userEvent.type(screen.getByLabelText(/Name · Bulgarian/), 'Клиент');
+    await userEvent.click(screen.getByRole('button', { name: 'EN', exact: true }));
     await userEvent.click(
       within(screen.getByRole('dialog')).getByRole('button', { name: 'Add customer' }),
     );

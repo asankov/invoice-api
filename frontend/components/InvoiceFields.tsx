@@ -2,18 +2,27 @@ import { useId, useState } from 'react';
 import { money, totalFor } from '../lib/format';
 import type { Customer, InvoiceDraft } from '../lib/types';
 import Field from './Field';
+import type { Language } from './LanguageSwitch';
 
 const emptyItem = () => ({ description: { en: '', bg: '' }, quantity: 1, unitPrice: NaN });
 export const emptyDraft = (): InvoiceDraft => ({ customerId: '', items: [emptyItem()] });
 
 type Props = {
+  language: Language;
   draft: InvoiceDraft;
   customers: Customer[];
   currency: string;
   onChange: (draft: InvoiceDraft) => void;
   onCustomer: () => void;
 };
-export default function InvoiceFields({ draft, customers, currency, onChange, onCustomer }: Props) {
+export default function InvoiceFields({
+  language,
+  draft,
+  customers,
+  currency,
+  onChange,
+  onCustomer,
+}: Props) {
   const prefix = useId();
   const [keys, setKeys] = useState(() => draft.items.map((_, index) => index));
   function update(index: number, patch: Partial<InvoiceDraft['items'][number]>) {
@@ -46,7 +55,9 @@ export default function InvoiceFields({ draft, customers, currency, onChange, on
         + Add a new customer
       </button>
       <h3 className="section-title">Invoice items</h3>
-      <p className="form-note">Include an English and Bulgarian description for each item.</p>
+      <p className="form-note">
+        English descriptions are required. Bulgarian descriptions are optional.
+      </p>
       {draft.items.map((item, index) => (
         <div className="line-item" key={`${prefix}-${keys[index]}`}>
           <div className="line-heading">
@@ -66,9 +77,10 @@ export default function InvoiceFields({ draft, customers, currency, onChange, on
               Remove
             </button>
           </div>
-          <div className="field-grid">
+          <div>
             <Field
               label="Description · English"
+              hidden={language !== 'en'}
               value={item.description.en}
               onChange={(event) =>
                 update(index, { description: { ...item.description, en: event.target.value } })
@@ -77,6 +89,8 @@ export default function InvoiceFields({ draft, customers, currency, onChange, on
             />
             <Field
               label="Description · Bulgarian"
+              hidden={language !== 'bg'}
+              required={false}
               lang="bg"
               value={item.description.bg}
               onChange={(event) =>
@@ -84,6 +98,8 @@ export default function InvoiceFields({ draft, customers, currency, onChange, on
               }
               placeholder="напр. Дизайн услуги"
             />
+          </div>
+          <div className="field-grid">
             <Field
               label="Quantity"
               type="number"

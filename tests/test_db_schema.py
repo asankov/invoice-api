@@ -102,17 +102,16 @@ class DatabaseSchemaTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("INSERT INTO settings (id, company_name_bg, company_name_en) VALUES (1, 'Дубликат', 'Duplicate')")
 
-    def test_customer_requires_both_name_translations(self):
-        for column in ('name_bg', 'name_en'):
+    def test_customer_requires_english_name(self):
+        for column in ('name_en',):
             for invalid in (None, '', '   '):
                 with self.subTest(column=column, invalid=invalid), self.assertRaises(sqlite3.IntegrityError):
                     self.db.execute(f'UPDATE customers SET {column} = ?', (invalid,))
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("INSERT INTO customers (id, name_bg, address_bg) VALUES ('missing-en', 'Алис', 'Главна')")
 
-    def test_company_requires_both_name_translations(self):
-        for bg, en in ((None, 'Example'), ('Пример', None), ('', 'Example'),
-                       ('Пример', ''), ('   ', 'Example'), ('Пример', '   ')):
+    def test_company_requires_english_name(self):
+        for bg, en in (('Пример', None), ('Пример', ''), ('Пример', '   ')):
             with self.subTest(bg=bg, en=en), self.assertRaises(sqlite3.IntegrityError):
                 self.db.execute(
                     'INSERT INTO settings (id, company_name_bg, company_name_en) VALUES (1, ?, ?)',
@@ -145,15 +144,14 @@ class DatabaseSchemaTests(unittest.TestCase):
                 with self.subTest(column=column, invalid=invalid), self.assertRaises(sqlite3.IntegrityError):
                     self.db.execute(f'UPDATE customers SET {column} = ?', (invalid,))
 
-    def test_invoice_item_requires_both_descriptions(self):
+    def test_invoice_item_requires_english_description(self):
         insert = """
             INSERT INTO invoice_items
               (id, invoice_id, position, description_bg, description_en, quantity,
                unit_price_minor, subtotal_minor, total_minor)
             VALUES ('item-1', 'invoice-1', 0, ?, ?, 1, 1000, 1000, 1000)
         """
-        for bg, en in ((None, 'Consulting'), ('Консултация', None), ('', 'Consulting'),
-                       ('Консултация', ''), ('   ', 'Consulting'), ('Консултация', '   ')):
+        for bg, en in (('Консултация', None), ('Консултация', ''), ('Консултация', '   ')):
             with self.subTest(bg=bg, en=en), self.assertRaises(sqlite3.IntegrityError):
                 self.db.execute(insert, (bg, en))
         self.db.execute(insert, ('Консултация', 'Consulting'))
@@ -162,11 +160,11 @@ class DatabaseSchemaTests(unittest.TestCase):
             ('Консултация', 'Consulting'),
         )
 
-    def test_issued_and_paid_invoices_require_bilingual_name_snapshots(self):
+    def test_issued_and_paid_invoices_require_english_name_snapshots(self):
         self.issue_invoice()
         for status in ('issued', 'paid'):
             self.db.execute('UPDATE invoices SET status = ?', (status,))
-            for column in ('customer_name_bg', 'customer_name_en', 'company_name_bg', 'company_name_en'):
+            for column in ('customer_name_en', 'company_name_en'):
                 for invalid in (None, '', '   '):
                     with self.subTest(status=status, column=column, invalid=invalid), self.assertRaises(sqlite3.IntegrityError):
                         self.db.execute(f'UPDATE invoices SET {column} = ?', (invalid,))
