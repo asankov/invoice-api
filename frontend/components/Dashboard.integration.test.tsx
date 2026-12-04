@@ -46,15 +46,12 @@ afterAll(async () => {
   await worker?.dispose();
 });
 
-it('persists company setup, an inline customer, and a rounded draft through the real D1 API', async () => {
+it('persists English-only company setup, an inline customer, and a rounded draft through the real D1 API', async () => {
   location.hash = '#settings';
   const view = render(<Dashboard />);
   await screen.findByRole('button', { name: 'Save company settings' });
   fireEvent.change(screen.getByLabelText('Company name · English'), {
     target: { value: 'Studio & Co' },
-  });
-  fireEvent.change(screen.getByLabelText('Company name · Bulgarian'), {
-    target: { value: 'Студио' },
   });
   await userEvent.click(screen.getByRole('button', { name: 'Save company settings' }));
   await screen.findByRole('button', { name: 'Save changes' });
@@ -64,14 +61,10 @@ it('persists company setup, an inline customer, and a rounded draft through the 
   fireEvent.change(screen.getByLabelText('Description · English'), {
     target: { value: 'Design services' },
   });
-  fireEvent.change(screen.getByLabelText('Description · Bulgarian'), {
-    target: { value: 'Дизайн услуги' },
-  });
   fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '1.5' } });
   fireEvent.change(screen.getByLabelText('Unit price · EUR'), { target: { value: '0.67' } });
   await userEvent.click(screen.getByRole('button', { name: '+ Add a new customer' }));
   await userEvent.type(screen.getByLabelText('Name · English'), 'Customer');
-  await userEvent.type(screen.getByLabelText('Name · Bulgarian'), 'Клиент');
   await userEvent.click(
     within(screen.getByRole('dialog')).getByRole('button', { name: 'Add customer' }),
   );
@@ -83,7 +76,9 @@ it('persists company setup, an inline customer, and a rounded draft through the 
   const { invoices } = await response.json();
   expect(invoices).toHaveLength(1);
   expect(invoices[0].total).toBe(1.01);
-  expect(invoices[0].items[0].description.bg).toBe('Дизайн услуги');
+  expect(invoices[0].items[0].description).toEqual({ en: 'Design services', bg: null });
+  const customers = await (await worker.dispatchFetch('http://localhost/api/customers')).json();
+  expect(customers.customers[0].name).toEqual({ en: 'Customer', bg: null });
   view.unmount();
   render(<Dashboard />);
   await screen.findByText('1 of 1 invoice');

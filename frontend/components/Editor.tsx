@@ -4,6 +4,7 @@ import { api } from '../lib/api';
 import { errorMessage, totalFor } from '../lib/format';
 import type { Customer, Invoice } from '../lib/types';
 import CustomerFields from './CustomerFields';
+import LanguageSwitch, { type Language } from './LanguageSwitch';
 import InvoiceDetail from './InvoiceDetail';
 import InvoiceFields, { emptyDraft } from './InvoiceFields';
 
@@ -26,6 +27,7 @@ export default function Editor({
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState(initial);
+  const [language, setLanguage] = useState<Language>('en');
   const [draft, setDraft] = useState(emptyDraft);
   const [returnToInvoice, setReturnToInvoice] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -59,8 +61,9 @@ export default function Editor({
     try {
       if (mode === 'customer') {
         const name = { en: value('name-en'), bg: value('name-bg') };
-        if (!name.en || !name.bg) {
-          throw new Error('Please complete both name translations.');
+        if (!name.en) {
+          setLanguage('en');
+          throw new Error('Please enter the English name.');
         }
         const customer = await api.createCustomer({
           name,
@@ -88,15 +91,15 @@ export default function Editor({
           body.items.some(
             (item) =>
               !item.description.en ||
-              !item.description.bg ||
               !Number.isFinite(item.quantity) ||
               item.quantity <= 0 ||
               !Number.isFinite(item.unitPrice) ||
               item.unitPrice < 0,
           )
         ) {
+          setLanguage('en');
           throw new Error(
-            'Complete every item with both descriptions, a positive quantity, and a valid price.',
+            'Complete every item with an English description, a positive quantity, and a valid price.',
           );
         }
         const total = totalFor(body.items);
@@ -144,12 +147,14 @@ export default function Editor({
           </button>
         </div>
         <fieldset className="form-fields" disabled={saving}>
+          {!detail && <LanguageSwitch language={language} onChange={setLanguage} />}
           {detail ? (
             <InvoiceDetail invoice={mode} customers={customers} />
           ) : mode === 'customer' ? (
-            <CustomerFields />
+            <CustomerFields language={language} />
           ) : (
             <InvoiceFields
+              language={language}
               draft={draft}
               customers={customers}
               currency={currency}
@@ -157,6 +162,7 @@ export default function Editor({
               onCustomer={() => {
                 setReturnToInvoice(true);
                 setMode('customer');
+                setLanguage('en');
                 setError('');
               }}
             />

@@ -37,7 +37,9 @@ approval before applying the saved plan and deploying the application.
 The UI lists invoices with search and status filters, shows invoice details, and
 provides forms for creating draft invoices and adding customers. Invoice totals
 are calculated from line items. Names and item descriptions support English and
-Bulgarian; customer addresses are optional in either language.
+Bulgarian, with an EN/BG flag switch showing one language at a time and preserving
+entries between switches. English names and descriptions are required; all Bulgarian translations
+and customer addresses are optional.
 
 API writes persist to D1 and return stable UUIDs. When company settings are missing,
 the UI still loads invoices and customers and offers **Set up company**. Open
@@ -158,18 +160,17 @@ applied migrations in `d1_migrations`.
 
 Storage conventions:
 
-- Customer and company names use required `_bg` and `_en` columns; both address columns are nullable. Product/service
+- Customer and company names require `_en`; `_bg` and both address columns are nullable. Product/service
   names are stored in the `products` catalog and copied into
   `invoice_items.description_bg` and `description_en` as denormalized snapshots.
   Numbers, quantities, and prices are shared between languages.
-- API text fields use `{ "bg": "…", "en": "…" }`. Customer creation requires both
-  languages for `name`. The `address` object and each translation are optional;
+- API text fields use `{ "bg": "…", "en": "…" }`. Customer creation requires English for `name`; Bulgarian can be omitted or set to `null`. The `address` object and each translation are optional;
   send `null` for an address translation to clear it. Customer PATCH accepts individual translations,
   such as `{ "name": { "en": "New name" } }`. Invoice input includes a nonempty
   `products` array selecting catalog entries by `productId` and quantity.
-  Blank translations are rejected.
-- The initial migration creates bilingual fields directly. Issued/paid invoices require customer
-  and company name snapshots in both languages; address snapshots are optional.
+  Blank English names and descriptions are rejected. Blank Bulgarian translations are normalized to `null`; PATCH can clear Bulgarian with a blank string or `null`.
+- Migration `0004_optional_bulgarian.sql` makes Bulgarian translations nullable while preserving existing records. Issued/paid invoices require English customer
+  and company name snapshots; Bulgarian and address snapshots are optional.
 - Settings use bilingual `companyName` and optional `companyAddress` with the same
   translation format as customers. Each company address translation can be omitted
   or set to `null`; `companyNumber` is a shared optional identifier.

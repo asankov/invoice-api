@@ -297,7 +297,7 @@ test('dashboard excludes drafts and groups outstanding balances by currency', as
   ]);
 });
 
-test('validation rejects incomplete translations, invalid money, empty patches, and invalid pagination', async () => {
+test('validation rejects missing English, invalid money, empty patches, and invalid pagination', async () => {
   await reset();
   await request('/api/settings', 'PUT', settings);
   const c = await customer();
@@ -305,7 +305,7 @@ test('validation rejects incomplete translations, invalid money, empty patches, 
     ['/api/customers', 'POST', { name: { bg: 'Име' } }],
     [`/api/customers/${c.id}`, 'PATCH', {}],
     [`/api/customers/${c.id}`, 'PATCH', { address: { en: '   ' } }],
-    ['/api/settings', 'PUT', { ...settings, companyName: { en: 'Name' } }],
+    ['/api/settings', 'PUT', { ...settings, companyName: { bg: 'Име' } }],
     ['/api/settings', 'PUT', { ...settings, currency: 'euro' }],
     ['/api/invoices', 'POST', { customerId: c.id, items: [] }],
     ['/api/invoices', 'POST', { customerId: c.id, items: [line(1.005)] }],
@@ -542,8 +542,7 @@ test('product inputs reject invalid prices, currencies, translations, overrides,
     404,
   );
   for (const body of [
-    { name: { en: 'Only English' }, price: 1, currency: 'EUR' },
-    { name: { bg: '   ', en: 'Name' }, price: 1, currency: 'EUR' },
+    { name: { bg: 'Само български' }, price: 1, currency: 'EUR' },
     { name: text, price: -1, currency: 'EUR' },
     { name: text, price: 1.001, currency: 'EUR' },
     { name: text, price: 1, currency: 'GBP' },
@@ -569,4 +568,44 @@ test('product inputs reject invalid prices, currencies, translations, overrides,
   assert(spec.paths['/api/products/{id}'].get);
   assert(spec.paths['/api/products/{id}'].patch);
   assert(spec.paths['/api/products/{id}'].delete.responses['204']);
+});
+
+test('English-only records can be saved, issued, and paid without Bulgarian translations', async () => {
+  await reset();
+  await request('/api/settings', 'PUT', { companyName: { en: 'Company' }, currency: 'EUR' });
+  const c = (await request('/api/customers', 'POST', { name: { en: 'Customer' } }, 201)).customer;
+  assert.deepEqual(c.name, { en: 'Customer', bg: null });
+  const p = (
+    await request(
+      '/api/products',
+      'POST',
+      {
+        name: { en: 'Service', bg: '  ' },
+        price: 10,
+        currency: 'EUR',
+      },
+      201,
+    )
+  ).product;
+  assert.equal(p.name.bg, null);
+  await request(`/api/customers/${c.id}`, 'PATCH', { name: { bg: 'Клиент' } });
+  await request(`/api/customers/${c.id}`, 'PATCH', { name: { bg: '' } });
+  await request(`/api/products/${p.id}`, 'PATCH', { name: { bg: 'Услуга' } });
+  assert.equal(
+    (await request(`/api/products/${p.id}`, 'PATCH', { name: { bg: null } })).product.name.bg,
+    null,
+  );
+  for (const lines of [
+    { products: [{ productId: p.id }] },
+    { items: [{ description: { en: 'Custom' }, quantity: 1, unitPrice: 10 }] },
+  ]) {
+    const draft = (await request('/api/invoices', 'POST', { customerId: c.id, ...lines }, 201))
+      .invoice;
+    const issued = (await request(`/api/invoices/${draft.id}/issue`, 'POST')).invoice;
+    assert.deepEqual(issued.customer.name, { en: 'Customer', bg: null });
+    assert.deepEqual(issued.company.name, { en: 'Company', bg: null });
+    assert.equal(issued.items[0].description.bg, null);
+    await request(`/api/invoices/${draft.id}/payments`, 'POST', { amount: 10 }, 201);
+    assert.equal((await request(`/api/invoices/${draft.id}`)).invoice.status, 'paid');
+  }
 });

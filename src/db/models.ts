@@ -11,7 +11,7 @@ interface Timestamps {
 
 export interface ProductRow extends Timestamps {
   id: string;
-  name_bg: string;
+  name_bg: string | null;
   name_en: string;
   price_minor: number;
   currency: 'USD' | 'EUR';
@@ -19,7 +19,7 @@ export interface ProductRow extends Timestamps {
 
 export interface CustomerRow extends Timestamps {
   id: string;
-  name_bg: string;
+  name_bg: string | null;
   name_en: string;
   address_bg: string | null;
   address_en: string | null;
@@ -28,7 +28,7 @@ export interface CustomerRow extends Timestamps {
 
 export interface SettingsRow extends Timestamps {
   id: 1;
-  company_name_bg: string;
+  company_name_bg: string | null;
   company_name_en: string;
   company_address_bg: string | null;
   company_address_en: string | null;
@@ -70,7 +70,7 @@ export interface InvoiceItemRow extends Timestamps {
   product_id: string | null;
   currency: string;
   position: number;
-  description_bg: string;
+  description_bg: string | null;
   description_en: string;
   quantity: number;
   unit_price_minor: number;

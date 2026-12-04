@@ -4,6 +4,7 @@ import { api } from '../lib/api';
 import { errorMessage } from '../lib/format';
 import type { Settings } from '../lib/types';
 import Field from './Field';
+import LanguageSwitch, { type Language } from './LanguageSwitch';
 
 export default function SettingsForm({
   settings,
@@ -13,6 +14,7 @@ export default function SettingsForm({
   onSave: (settings: Settings) => void;
 }) {
   const [saving, setSaving] = useState(false);
+  const [language, setLanguage] = useState<Language>('en');
   const [error, setError] = useState('');
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -33,8 +35,9 @@ export default function SettingsForm({
     setSaving(true);
     setError('');
     try {
-      if (!body.companyName.en || !body.companyName.bg) {
-        throw new Error('Please enter the company name in both languages.');
+      if (!body.companyName.en) {
+        setLanguage('en');
+        throw new Error('Please enter the English company name.');
       }
       if (!/^[A-Z]{3}$/.test(body.currency)) {
         throw new Error('Use a three-letter currency code, such as EUR.');
@@ -50,30 +53,36 @@ export default function SettingsForm({
     <section className="settings-panel" aria-label="Company settings">
       <form onSubmit={submit}>
         <p className="form-note">
-          Your company name is required in English and Bulgarian. Addresses and registration number
-          are optional.
+          Your English company name is required. Bulgarian translations, addresses and registration
+          number are optional.
         </p>
         <fieldset disabled={saving} className="form-fields">
+          <LanguageSwitch language={language} onChange={setLanguage} />
           <div className="field-grid">
             <Field
               label="Company name · English"
+              hidden={language !== 'en'}
               name="company-name-en"
               defaultValue={settings?.companyName.en}
             />
             <Field
               label="Company name · Bulgarian"
+              hidden={language !== 'bg'}
+              required={false}
               name="company-name-bg"
               lang="bg"
-              defaultValue={settings?.companyName.bg}
+              defaultValue={settings?.companyName.bg ?? ''}
             />
             <Field
               label="Company address · English"
+              hidden={language !== 'en'}
               name="company-address-en"
               required={false}
               defaultValue={settings?.companyAddress?.en ?? ''}
             />
             <Field
               label="Company address · Bulgarian"
+              hidden={language !== 'bg'}
               name="company-address-bg"
               lang="bg"
               required={false}

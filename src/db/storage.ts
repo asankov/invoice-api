@@ -69,7 +69,7 @@ function invoiceResult(r: InvoiceWithPaid, items: InvoiceItemRow[]) {
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     customer:
-      r.customer_name_bg === null
+      r.customer_name_en === null
         ? null
         : {
             name: { bg: r.customer_name_bg, en: r.customer_name_en! },
@@ -77,7 +77,7 @@ function invoiceResult(r: InvoiceWithPaid, items: InvoiceItemRow[]) {
             number: r.customer_number,
           },
     company:
-      r.company_name_bg === null
+      r.company_name_en === null
         ? null
         : {
             name: { bg: r.company_name_bg, en: r.company_name_en! },
@@ -136,7 +136,7 @@ export async function createCustomer(db: D1Database, input: z.infer<typeof Custo
     )
     .bind(
       crypto.randomUUID(),
-      input.name.bg,
+      input.name.bg ?? null,
       input.name.en,
       input.address?.bg ?? null,
       input.address?.en ?? null,
@@ -192,7 +192,7 @@ export async function updateSettings(db: D1Database, input: z.infer<typeof Setti
     company_number = excluded.company_number, currency = excluded.currency, updated_at = CURRENT_TIMESTAMP RETURNING *`,
     )
     .bind(
-      input.companyName.bg,
+      input.companyName.bg ?? null,
       input.companyName.en,
       input.companyAddress?.bg ?? null,
       input.companyAddress?.en ?? null,
@@ -314,7 +314,7 @@ function itemStatements(
         line.id,
         id,
         position,
-        line.description.bg,
+        line.description.bg ?? null,
         line.description.en,
         line.quantity,
         line.unitPrice,
