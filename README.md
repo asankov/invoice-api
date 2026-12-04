@@ -87,7 +87,10 @@ only applies formatting. ESLint requires braces and separate variable declaratio
 The checks use Node.js 24 and Python 3.14; the Python tests have no pip dependencies.
 
 `.github/workflows/terraform.yml` uses native `paths: ['infra/**']` filters for
-push and pull request validation. The app CI workflow contains no Terraform jobs.
+standalone checks. Pull requests from this repository also run Terraform plan
+against production state and show the result in the workflow summary. Fork PRs
+run validation only. PRs never apply changes. The app CI workflow contains no
+Terraform jobs.
 
 `.github/workflows/deploy.yml` runs on pushes to `main`. After app CI passes, it
 calls the reusable Terraform workflow on every push. Terraform saves a plan
