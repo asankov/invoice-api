@@ -88,13 +88,16 @@ The checks use Node.js 24 and Python 3.14; the Python tests have no pip dependen
 
 `.github/workflows/terraform.yml` uses native `paths: ['infra/**']` filters for
 standalone checks. Pull requests from this repository also run Terraform plan
-against production state and show the result in the workflow summary. Fork PRs
+against production state and publish a PR comment with change counts, a resource
+table, and a colored diff. The same report appears on the workflow run's Summary
+page. Fork PRs
 run validation only. PRs never apply changes. The app CI workflow contains no
 Terraform jobs.
 
 `.github/workflows/deploy.yml` runs on pushes to `main`. After app CI passes, it
 calls the reusable Terraform workflow on every push. Terraform saves a plan
-in the workflow summary. If infrastructure changes are needed, the `terraform-production` environment waits for manual
+in the workflow summary and on the merged PR when one is associated with the
+commit. If infrastructure changes are needed, the `terraform-production` environment waits for manual
 approval, then applies that exact saved plan. A plan with no changes skips the
 approval and apply jobs. The workflow then applies production D1 migrations and
 deploys the Worker using `needs: terraform`. Failed planning, rejected approval,

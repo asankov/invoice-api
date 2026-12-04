@@ -45,6 +45,8 @@ jobs:
         run: terraform -chdir=infra init -backend=false -input=false -lockfile=readonly
       - name: Validate configuration
         run: terraform -chdir=infra validate -no-color
+      - name: Test plan reporting
+        run: node --test infra/plan-report.test.cjs
 
   terraform_plan:
     name: Plan infrastructure
@@ -55,6 +57,10 @@ jobs:
       (inputs.deploy && github.ref == 'refs/heads/main' && github.event_name == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
     env:
       TF_IN_AUTOMATION: 'true'
       TF_INPUT: 'false'
@@ -98,14 +104,17 @@ jobs:
             2) echo "has_changes=true" >> "$GITHUB_OUTPUT" ;;
             *) exit "$status" ;;
           esac
-          terraform -chdir=infra show -no-color production.tfplan > infra/production-plan.txt
-          {
-            echo '### Terraform plan against production state'
-            echo "Commit: $GITHUB_SHA"
-            echo '```terraform'
-            cat infra/production-plan.txt
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          terraform -chdir=infra show -no-color production.tfplan > "$RUNNER_TEMP/terraform-plan.txt"
+          terraform -chdir=infra show -json production.tfplan > "$RUNNER_TEMP/terraform-plan.json"
+      - name: Publish readable plan
+        uses: actions/github-script@v9
+        env:
+          PLAN_JSON_PATH: ${{ runner.temp }}/terraform-plan.json
+          PLAN_TEXT_PATH: ${{ runner.temp }}/terraform-plan.txt
+        with:
+          script: |
+            const { reportPlan } = require('./infra/plan-report.cjs');
+            await reportPlan({ github, context, core });
       - name: Upload saved plan
         id: upload
         if: inputs.deploy && github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -150,5 +159,20 @@ jobs:
       - name: Initialize Terraform
         run: terraform -chdir=infra init -input=false -lockfile=readonly
       - name: Apply saved plan
+        id: apply
         run: terraform -chdir=infra apply -input=false -no-color -lock-timeout=60s production.tfplan
+      - name: Publish apply result
+        if: always()
+        env:
+          APPLY_OUTCOME: ${{ steps.apply.outcome }}
+        run: |
+          {
+            echo '## Terraform apply'
+            if [[ "$APPLY_OUTCOME" == 'success' ]]; then
+              echo '✅ Saved production plan applied successfully.'
+            else
+              echo '❌ Production apply did not complete successfully. Check the apply job for details.'
+            fi
+            echo "Commit: $GITHUB_SHA"
+          } >> "$GITHUB_STEP_SUMMARY"
 

@@ -7,6 +7,7 @@ on:
 permissions:
   contents: read
   actions: read
+  pull-requests: write
 
 # Keep a running migration/deployment together when another push arrives.
 concurrency:
