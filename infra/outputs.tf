@@ -17,3 +17,8 @@ output "state_bucket_name" {
   description = "Private R2 bucket containing Terraform state and its lock file."
   value       = cloudflare_r2_bucket.terraform_state.name
 }
+
+output "app_url" {
+  description = "Production app URL, protected by the Worker's Cloudflare Access policy."
+  value       = "https://${cloudflare_workers_custom_domain.invoices.hostname}/"
+}

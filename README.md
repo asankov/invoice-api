@@ -15,7 +15,8 @@ This is an example project made to be used as a quick start into building OpenAP
 ## Infrastructure
 
 [infra/](infra/README.md) contains Terraform for the `api` Worker, its observability
-and workers.dev settings, the `invoicer` D1 database, and a private R2 state bucket.
+and workers.dev settings, the `invoicer` D1 database, a private R2 state bucket,
+and the custom domain `https://invoices.asankov.dev/`.
 Production Terraform state is stored in R2 with locking. Wrangler continues to deploy application versions,
 static assets and bindings, and to apply SQL migrations. Every push to `main`
 generates a Terraform plan automatically; infrastructure changes require manual
@@ -106,6 +107,8 @@ Actions**:
   Edit** and **Account / D1 / Edit**, scoped to the deployment account. Add
   **Zone / Workers Routes / Edit** if custom zone routes are configured later.
 - `CLOUDFLARE_ACCOUNT_ID`: the account containing the Worker and D1 database.
+- `CLOUDFLARE_ZONE_ID`: the zone ID for `asankov.dev`, used by Terraform to
+  attach `invoices.asankov.dev` to the Worker.
 - `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`: R2 credentials with **Object Read
   & Write** scoped to `invoice-api-terraform-state` for the Terraform backend.
 
