@@ -95,16 +95,16 @@ automatically and requires approval for infrastructure changes before applying i
 
 ## GitHub Actions
 
-`.github/workflows/terraform.yml` validates changes to `infra/`. Pull requests
-from this repository also run a plan against production state. A single PR
-comment updates with each plan: change counts, a resource table, and an expandable
-colored `diff` block. The same report appears on the workflow run's **Summary**
-page. Fork pull requests
-run validation only because repository secrets are unavailable to them. App CI
-is separate.
+On pull requests, `.github/workflows/terraform.yml` validates changes matching
+`infra/**`. Pull requests from this repository also run a plan against production
+state. Each plan updates a single PR comment with change counts, a resource table,
+and an expandable colored diff. The same report appears on the workflow run's
+**Summary** page. Fork pull requests run validation only because repository
+secrets are unavailable to them. App CI is separate. Neither CI workflow starts
+independently on pushes.
 
 PR plans preview the proposed changes without applying them. Only the production
-deployment uploads a binary plan for apply; after merge, it generates a fresh
+deployment uploads a binary plan for apply. After merge, it generates a fresh
 plan against the current state and requires approval if there are changes.
 
 On every push to `main`, `.github/workflows/deploy.yml` calls the same Terraform
@@ -162,9 +162,10 @@ the seven-day plan artifact has expired. Apply never generates a replacement pla
 Production state is stored in the R2 backend. State files, backups, plans,
 credentials, and `.terraform/` are ignored by Git.
 
-For changes to `infra/`, CI runs formatting, provider initialization with the
-committed lockfile, and validation without Cloudflare credentials. PR plans and
-production plan/apply additionally use the repository secrets above. Run the credential-free
+For pull requests that change `infra/`, CI runs formatting, provider
+initialization with the committed lockfile, and validation without Cloudflare
+credentials. PR plans and production plan/apply additionally use the repository
+secrets above. Run the credential-free
 checks locally with:
 
 ```bash
