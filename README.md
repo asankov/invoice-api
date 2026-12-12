@@ -18,9 +18,8 @@ This is an example project made to be used as a quick start into building OpenAP
 and workers.dev settings, the `invoicer` D1 database, a private R2 state bucket,
 and the custom domain `https://invoices.asankov.dev/`.
 Production Terraform state is stored in R2 with locking. Wrangler continues to deploy application versions,
-static assets and bindings, and to apply SQL migrations. Every push to `main`
-generates a Terraform plan automatically; infrastructure changes require manual
-approval before applying the saved plan and deploying the application.
+static assets and bindings, and to apply SQL migrations. On pushes to `main`, Terraform automatically applies any planned
+infrastructure changes before the application deploys.
 
 ## Project structure
 
@@ -97,13 +96,12 @@ are separate reusable workflows. On pushes to `main`, only Deploy starts and
 calls each workflow once.
 
 `.github/workflows/deploy.yml` runs on pushes to `main`. After app CI passes, it
-calls the reusable Terraform workflow on every push. Terraform saves a plan
-in the workflow summary and on the merged PR when one is associated with the
-commit. If infrastructure changes are needed, the `terraform-production` environment waits for manual
-approval, then applies that exact saved plan. A plan with no changes skips the
-approval and apply jobs. The workflow then applies production D1 migrations and
-deploys the Worker using `needs: terraform`. Failed planning, rejected approval,
-failed apply, or a failed migration stops deployment. Production runs are serialized without cancelling
+calls the reusable Terraform workflow. Terraform publishes the plan report in
+the workflow summary and on the merged PR associated with the commit, if any.
+If the plan contains changes, Terraform automatically applies the saved plan in
+the `terraform-production` environment. An empty plan skips the apply job.
+The workflow then runs production D1 migrations and deploys the Worker. A failed
+plan, apply, or migration stops deployment. Production runs are serialized without cancelling
 an active migration or deployment. Use migrations compatible with the currently
 running Worker, since it continues serving requests while migrations are applied.
 If deployment fails after a migration succeeds, that migration remains applied.
@@ -121,9 +119,8 @@ Actions**:
   & Write** scoped to `invoice-api-terraform-state` for the Terraform backend.
 
 The Cloudflare token also needs **Account / Workers R2 Storage / Edit** for
-Terraform to manage the state bucket. The `terraform-production` environment
-must have a required reviewer configured. See [Terraform automation](infra/README.md#github-actions)
-for approval and plan behavior.
+Terraform to manage the state bucket. See [Terraform automation](infra/README.md#github-actions)
+for details on production plans and applies.
 
 Wrangler uses the Worker name and D1 database configured in `wrangler.jsonc`.
 Both workflows install the exact dependencies from `package-lock.json` with `npm ci`.
