@@ -20,6 +20,8 @@
     "format:check": "prettier --check src \"tests/*.mjs\" eslint.config.mjs .prettierrc.json"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
+    "agents": "0.36.0",
     "chanfana": "^3.3.0",
     "hono": "^4.12.12",
     "zod": "^4.3.6"

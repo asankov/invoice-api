@@ -46,6 +46,7 @@ before(async () => {
     write: false,
     format: 'esm',
     platform: 'browser',
+    external: ['node:async_hooks'],
     target: 'es2024',
   });
   mf = new Miniflare({
@@ -54,6 +55,7 @@ before(async () => {
         config: {
           name: 'api-test',
           compatibilityDate: '2026-11-04',
+          compatibilityFlags: ['nodejs_als'],
           access: { dev: { aud: 'invoice-api-test', identity: { email: 'test@example.invalid' } } },
           manifest: {
             mainModule: 'index.js',
@@ -576,4 +578,79 @@ test('product inputs reject invalid prices, currencies, translations, overrides,
   assert(spec.paths['/api/products/{id}'].get);
   assert(spec.paths['/api/products/{id}'].patch);
   assert(spec.paths['/api/products/{id}'].delete.responses['204']);
+});
+
+test('MCP discovers all REST operations and runs the invoice lifecycle', async () => {
+  await reset();
+  async function rpc(method, params) {
+    const response = await mf.dispatchFetch('http://localhost/mcp', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    });
+    const raw = await response.text();
+    assert.equal(response.status, 200, raw);
+    const message = JSON.parse(
+      raw.startsWith('event:') || raw.startsWith('data:') ? raw.match(/^data: (.*)$/m)[1] : raw,
+    );
+    assert.ok(message.result, raw);
+    return message.result;
+  }
+  const init = await rpc('initialize', {
+    protocolVersion: '2025-11-25',
+    capabilities: {},
+    clientInfo: { name: 'test', version: '1' },
+  });
+  assert.equal(init.serverInfo.name, 'invoice-api');
+  const { tools } = await rpc('tools/list', {});
+  const spec = await request('/openapi.json');
+  assert.equal(tools.length, Object.values(spec.paths).flatMap(Object.keys).length);
+  const called = new Set();
+  async function call(name, args = {}, expectedError) {
+    called.add(name);
+    const result = await rpc('tools/call', { name, arguments: args });
+    if (expectedError) {
+      assert.equal(result.isError, true);
+      assert.match(result.content[0].text, expectedError);
+    } else {
+      assert.ok(!result.isError, JSON.stringify(result));
+    }
+    return result.structuredContent;
+  }
+  await call('get_settings', {}, /404/);
+  await call('update_settings', { body: settings });
+  assert.deepEqual(await call('get_settings'), await request('/api/settings'));
+  const { customer } = await call('create_customer', { body: { name: text } });
+  await call('edit_customer', { id: customer.id, body: { number: '123' } });
+  assert.deepEqual(
+    await call('list_customers', { limit: 1 }),
+    await request('/api/customers?limit=1'),
+  );
+  const { product } = await call('create_product', {
+    body: { name: text, price: 10, currency: 'EUR' },
+  });
+  await call('edit_product', { id: product.id, body: { price: 12 } });
+  await call('get_product', { id: product.id });
+  await call('list_products');
+  const { invoice } = await call('create_invoice_draft', {
+    body: { customerId: customer.id, products: [{ productId: product.id }] },
+  });
+  const id = invoice.id;
+  await call('edit_invoice', { id, body: { notes: 'Updated' } });
+  await call('issue_invoice', { id });
+  await call('issue_invoice', { id }, /409/);
+  await call('record_payment', { id, body: { amount: 12 } });
+  assert.deepEqual(
+    await call('list_payments', { id }),
+    await request(`/api/invoices/${id}/payments`),
+  );
+  assert.equal((await call('get_invoice', { id })).invoice.status, 'paid');
+  await call('list_invoices');
+  await call('get_invoice_pdf', { id }, /501.*PDF/);
+  await call('delete_product', { id: product.id });
+  assert.deepEqual(await call('get_dashboard'), await request('/api/dashboard'));
+  assert.deepEqual(called, new Set(tools.map((tool) => tool.name)));
 });

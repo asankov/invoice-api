@@ -11,11 +11,13 @@ before(async () => {
     write: false,
     format: 'esm',
     platform: 'browser',
+    external: ['node:async_hooks'],
     target: 'es2024',
   });
   const config = {
     name: 'access-test',
     compatibilityDate: '2026-11-04',
+    compatibilityFlags: ['nodejs_als'],
     manifest: {
       mainModule: 'index.js',
       modules: { 'index.js': { type: 'esm', contents: bundle.outputFiles[0].text } },
@@ -41,6 +43,7 @@ after(async () => {
 test('all pages, docs, schema, assets, APIs, and unknown routes require Access', async () => {
   for (const path of [
     '/',
+    '/mcp',
     '/docs',
     '/openapi.json',
     '/styles.css',
@@ -89,4 +92,18 @@ test('runtime-authenticated requests reach docs, schema, and API handlers', asyn
   const response = await authenticated.dispatchFetch('http://localhost/api/invoices/id/pdf');
   assert.equal(response.status, 501); // Deferred endpoint reached after authentication.
   await response.text();
+});
+
+test('MCP calls require Access and reject untrusted browser origins', async () => {
+  const request = {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/event-stream',
+      Origin: 'https://unrelated.example',
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+  };
+  assert.equal((await anonymous.dispatchFetch('http://localhost/mcp', request)).status, 403);
+  assert.equal((await authenticated.dispatchFetch('http://localhost/mcp', request)).status, 403);
 });

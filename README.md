@@ -250,3 +250,25 @@ separate authenticated and anonymous Workers and verify both access decisions.
 
 Cloudflare setup instructions:
 https://developers.cloudflare.com/workers/configuration/cloudflare-access/
+
+## Remote MCP server
+
+Connect an agent using **Streamable HTTP** at `https://<your-worker-host>/mcp`.
+The existing Worker deployment publishes the endpoint alongside the REST API.
+For local testing, use `http://localhost:8787/mcp` with Wrangler.
+
+For an unattended agent that supports custom HTTP headers, create a Cloudflare
+Access service token and a **Service Auth** policy for the MCP path on the
+chosen hostname. Keep the existing Access policy for the rest of the Worker.
+Configure the agent to send `CF-Access-Client-Id` and `CF-Access-Client-Secret`
+on each MCP request using its secret store. Verify the token can discover tools
+at `/mcp` and is denied direct access to `/api/settings`. The credential
+grants access to all advertised tools, including payments and invoice issuance.
+See [Cloudflare Access service tokens](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/).
+
+Use the client's tool discovery to load the input schemas. Tool arguments use
+top-level `id`, `limit`, and `offset` where applicable, and `body` for JSON
+request payloads. For example, call `list_invoices` with `{"limit":5}` or
+`record_payment` with `{"id":"<issued-invoice-id>","body":{"amount":10}}`.
+Tool errors include the REST error details. The PDF tool reports the API's
+existing HTTP 501 until PDF rendering is implemented.
