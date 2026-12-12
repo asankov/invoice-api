@@ -4,7 +4,11 @@ import userEvent from '@testing-library/user-event';
 import Dashboard from './Dashboard';
 import type { Customer, Invoice, Settings } from '../lib/types';
 
-const settings: Settings = { companyName: { en: 'Studio & Co', bg: 'Студио' }, currency: 'EUR' };
+const settings: Settings = {
+  nextInvoiceNumber: 1,
+  companyName: { en: 'Studio & Co', bg: 'Студио' },
+  currency: 'EUR',
+};
 const customer: Customer = {
   id: 'customer-1',
   name: { en: 'Customer', bg: 'Клиент' },
@@ -202,11 +206,13 @@ describe('Astro dashboard island', () => {
       target: { value: 'Студио' },
     });
     await userEvent.click(screen.getByRole('button', { name: 'EN', exact: true }));
+    fireEvent.change(screen.getByLabelText('Next invoice number'), { target: { value: '250' } });
     await userEvent.click(screen.getByRole('button', { name: 'Save company settings' }));
     await screen.findByRole('button', { name: 'Save changes' });
     const request = fetch.mock.calls.find(([, init]) => init?.method === 'PUT');
     expect(JSON.parse(String(request?.[1]?.body))).toEqual({
       ...settings,
+      nextInvoiceNumber: 250,
       companyAddress: { en: null, bg: null },
       companyNumber: null,
     });

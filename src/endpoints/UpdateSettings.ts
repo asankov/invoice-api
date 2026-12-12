@@ -1,13 +1,13 @@
 import { OpenAPIRoute } from 'chanfana';
 import { z } from 'zod';
-import { type AppContext, ErrorResponses, Settings } from '../types';
+import { type AppContext, ErrorResponses, Settings, SettingsInput } from '../types';
 import { updateSettings } from '../db/storage';
 
 export class UpdateSettings extends OpenAPIRoute {
   schema = {
     tags: ['Settings'],
     summary: 'Replace company settings',
-    request: { body: { content: { 'application/json': { schema: Settings } } } },
+    request: { body: { content: { 'application/json': { schema: SettingsInput } } } },
     responses: {
       ...ErrorResponses,
       '200': {

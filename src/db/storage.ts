@@ -9,7 +9,8 @@ import {
   type InvoicePatch,
   type InvoiceProductInput,
   type PaymentInput,
-  type Settings,
+  MAX_INVOICE_NUMBER,
+  type SettingsInput,
 } from '../types';
 import type {
   CustomerRow,
@@ -36,7 +37,11 @@ const customerResult = (r: CustomerRow) => ({
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 });
-const settingsResult = (r: SettingsRow) => ({
+const settingsQuery =
+  'SELECT settings.*, next_number FROM settings JOIN invoice_sequence USING (id) WHERE id = 1';
+type SettingsWithSequence = SettingsRow & { next_number: number };
+const settingsResult = (r: SettingsWithSequence) => ({
+  nextInvoiceNumber: r.next_number,
   companyName: { bg: r.company_name_bg, en: r.company_name_en },
   companyAddress: { bg: r.company_address_bg, en: r.company_address_en },
   companyNumber: r.company_number,
@@ -175,21 +180,23 @@ export async function editCustomer(
   return customerResult(row);
 }
 export async function getSettings(db: D1Database) {
-  const row = await db.prepare('SELECT * FROM settings WHERE id = 1').first<SettingsRow>();
+  const row = await db.prepare(settingsQuery).first<SettingsWithSequence>();
   if (!row) {
     fail(404, 'Company settings have not been configured');
   }
   return settingsResult(row);
 }
-export async function updateSettings(db: D1Database, input: z.infer<typeof Settings>) {
-  const row = await db
+export async function updateSettings(db: D1Database, input: z.infer<typeof SettingsInput>) {
+  const upsert = db
     .prepare(
       `INSERT INTO settings
     (id, company_name_bg, company_name_en, company_address_bg, company_address_en, company_number, currency)
-    VALUES (1, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET
+    SELECT 1, ?, ?, ?, ?, ?, ?
+    WHERE ? IS NULL OR ? > (SELECT COALESCE(MAX(CAST(invoice_number AS INTEGER)), 0) FROM invoices)
+    ON CONFLICT(id) DO UPDATE SET
     company_name_bg = excluded.company_name_bg, company_name_en = excluded.company_name_en,
     company_address_bg = excluded.company_address_bg, company_address_en = excluded.company_address_en,
-    company_number = excluded.company_number, currency = excluded.currency, updated_at = CURRENT_TIMESTAMP RETURNING *`,
+    company_number = excluded.company_number, currency = excluded.currency, updated_at = CURRENT_TIMESTAMP`,
     )
     .bind(
       input.companyName.bg ?? null,
@@ -198,9 +205,22 @@ export async function updateSettings(db: D1Database, input: z.infer<typeof Setti
       input.companyAddress?.en ?? null,
       input.companyNumber ?? null,
       input.currency,
-    )
-    .first<SettingsRow>();
-  return settingsResult(row!);
+      input.nextInvoiceNumber ?? null,
+      input.nextInvoiceNumber ?? null,
+    );
+  const writes = [upsert];
+  if (input.nextInvoiceNumber !== undefined) {
+    writes.push(
+      db
+        .prepare('UPDATE invoice_sequence SET next_number = ? WHERE id = 1 AND changes() = 1')
+        .bind(input.nextInvoiceNumber),
+    );
+  }
+  const results = await db.batch<SettingsWithSequence>([...writes, db.prepare(settingsQuery)]);
+  if (!results[0]!.meta.changes) {
+    fail(409, 'Choose a number higher than every existing invoice number.');
+  }
+  return settingsResult(results[writes.length]!.results[0]!);
 }
 export async function getInvoice(db: D1Database, id: string) {
   const [invoices, items] = await db.batch<Record<string, unknown>>([
@@ -349,11 +369,12 @@ export async function createInvoice(db: D1Database, input: z.infer<typeof Invoic
   }
   const id = crypto.randomUUID();
   const token = crypto.randomUUID();
-  await db.batch<Record<string, unknown>>([
+  const [insert] = await db.batch([
     db
       .prepare(
-        `INSERT INTO invoices (id, customer_id, currency, due_date, notes, subtotal_minor, tax_minor, total_minor, mutation_token)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO invoices (id, customer_id, currency, due_date, notes, subtotal_minor, tax_minor, total_minor, mutation_token, invoice_number)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, printf('%010d', next_number) FROM invoice_sequence
+      WHERE id = 1 AND next_number <= ${MAX_INVOICE_NUMBER}`,
       )
       .bind(
         id,
@@ -366,8 +387,14 @@ export async function createInvoice(db: D1Database, input: z.infer<typeof Invoic
         amounts.total,
         token,
       ),
+    db.prepare(
+      'UPDATE invoice_sequence SET next_number = next_number + 1 WHERE id = 1 AND changes() = 1',
+    ),
     ...itemStatements(db, id, token, amounts.lines),
   ]);
+  if (!insert!.meta.changes) {
+    fail(409, 'The ten-digit invoice number sequence is exhausted.');
+  }
   return getInvoice(db, id);
 }
 export async function editInvoice(db: D1Database, id: string, input: z.infer<typeof InvoicePatch>) {
@@ -426,8 +453,8 @@ export async function editInvoice(db: D1Database, id: string, input: z.infer<typ
   return getInvoice(db, id);
 }
 export async function issueInvoice(db: D1Database, id: string) {
-  // Both statements share a transaction. The conditional increment is skipped on retries.
-  const eligible = `EXISTS (SELECT 1 FROM invoices WHERE id = ? AND status = 'draft')
+  // Drafts created before numbering moved to creation still need a number at issue.
+  const eligible = `next_number <= ${MAX_INVOICE_NUMBER} AND EXISTS (SELECT 1 FROM invoices WHERE id = ? AND status = 'draft' AND invoice_number IS NULL)
     AND EXISTS (SELECT 1 FROM settings WHERE id = 1)
     AND EXISTS (SELECT 1 FROM invoice_items WHERE invoice_id = ?)`;
   const result = await db.batch<Record<string, unknown>>([
@@ -439,7 +466,7 @@ export async function issueInvoice(db: D1Database, id: string) {
     db
       .prepare(
         `UPDATE invoices SET
-      invoice_number = printf('%010d', (SELECT next_number - 1 FROM invoice_sequence WHERE id = 1)),
+      invoice_number = COALESCE(invoice_number, printf('%010d', (SELECT next_number - 1 FROM invoice_sequence WHERE id = 1))),
       issue_date = date('now'), status = CASE WHEN total_minor = 0 THEN 'paid' ELSE 'issued' END,
       customer_name_bg = (SELECT name_bg FROM customers WHERE id = customer_id),
       customer_name_en = (SELECT name_en FROM customers WHERE id = customer_id),
@@ -452,7 +479,7 @@ export async function issueInvoice(db: D1Database, id: string) {
       company_address_en = (SELECT company_address_en FROM settings WHERE id = 1),
       company_number = (SELECT company_number FROM settings WHERE id = 1),
       revision = revision + 1, updated_at = CURRENT_TIMESTAMP
-      WHERE id = ? AND status = 'draft'
+      WHERE id = ? AND status = 'draft' AND (invoice_number IS NOT NULL OR changes() = 1)
         AND EXISTS (SELECT 1 FROM settings WHERE id = 1)
         AND EXISTS (SELECT 1 FROM invoice_items WHERE invoice_id = ?)`,
       )

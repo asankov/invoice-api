@@ -44,7 +44,7 @@ and customer addresses are optional.
 API writes persist to D1 and return stable UUIDs. When company settings are missing,
 the UI still loads invoices and customers and offers **Set up company**. Open
 **Settings** to enter company names in English and Bulgarian, optional addresses
-and registration number, and a three-letter currency code. The form saves through
+and registration number, a three-letter currency code, and the next invoice number. The form saves through
 `PUT /api/settings`; company setup is required before creating invoices. You can
 return to Settings to edit these details later.
 
@@ -182,7 +182,7 @@ Storage conventions:
 - Compute and round line amounts in the application, and update invoice items
   and invoice totals atomically. Database checks enforce nonnegative amounts
   and that each total equals its subtotal plus tax.
-- When issuing an invoice, assign its unique number, set its issue date, and
+- Assign the invoice number when creating a draft. When issuing it, set its issue date and
   copy customer/company details into its snapshot fields. The database requires
   these fields for issued and paid invoices. Application code prevents
   edits to issued snapshots and keeps payment totals and invoice status in sync.
@@ -203,12 +203,15 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p 'test_*.py'
 - `POST /api/customers` returns `{ customer }` with a generated ID. Customer PATCH
   returns HTTP 200 and changes only the supplied fields or translations.
 - `GET /api/settings` returns 404 before setup. PUT creates/replaces the singleton;
-  omitted optional company addresses and number are cleared. Example setup:
+  omitted optional company addresses and registration number are cleared. The response includes
+  `nextInvoiceNumber`. Omit it on PUT to preserve the counter, or supply an integer from
+  1 through 9999999999 above all assigned numbers. New databases start at 1. Example setup:
 
   ```json
   {
     "companyName": { "bg": "Примерна фирма", "en": "Example Company" },
-    "currency": "EUR"
+    "currency": "EUR",
+    "nextInvoiceNumber": 250
   }
   ```
 
@@ -242,8 +245,10 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p 'test_*.py'
   metadata-only edits preserve the existing product snapshots and currency.
   Only drafts can be edited. Concurrent edits use a revision check and guarded
   D1 batches; a conflicting write returns 409 without changing the items.
-- Issuing allocates a unique ten-digit, zero-padded number, sets today's UTC
-  issue date, and freezes both customer and company details. All issuing writes
+- Creating a draft assigns the next ten-digit, zero-padded invoice number and advances
+  the counter in the same transaction. Issuing keeps this number, sets today's UTC
+  issue date, and freezes both customer and company details. Older unnumbered drafts
+  receive their number when issued. All issuing writes
   share a transaction. Reissuing returns 409. Zero-total invoices become paid
   immediately. Draft responses have null party snapshots until issuing.
 - Payments are accepted only for issued invoices, must be positive, and cannot

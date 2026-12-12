@@ -90,7 +90,7 @@ test('empty database, settings upsert, and deferred PDF', async () => {
   assert.equal((await request('/api/settings')).settings.companyAddress.en, null);
   const updated = { ...settings, companyAddress: { bg: 'София', en: null }, companyNumber: '123' };
   await request('/api/settings', 'PUT', updated);
-  assert.deepEqual((await request('/api/settings')).settings, updated);
+  assert.deepEqual((await request('/api/settings')).settings, { ...updated, nextInvoiceNumber: 1 });
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM settings').first()).n, 1);
   await request('/api/invoices/any/pdf', 'GET', undefined, 501);
 });
@@ -164,16 +164,23 @@ test('draft totals, tax rounding, atomic item replacement and missing resources'
   assert.equal((await request('/api/invoices?limit=1')).total, 1);
 });
 
-test('issuing allocates unique numbers, freezes bilingual snapshots, locks edits', async () => {
+test('draft creation allocates numbers and issuing freezes snapshots and locks edits', async () => {
   await reset();
   await request('/api/settings', 'PUT', settings);
   const c = await customer();
+  await request('/api/settings', 'PUT', { ...settings, nextInvoiceNumber: 250 });
   const drafts = await Promise.all([invoice(c.id), invoice(c.id)]);
+  assert.deepEqual(drafts.map((i) => i.invoiceNumber).sort(), ['0000000250', '0000000251']);
+  await request('/api/settings', 'PUT', { ...settings, nextInvoiceNumber: 250 }, 409);
   const issued = await Promise.all(
     drafts.map((i) => request(`/api/invoices/${i.id}/issue`, 'POST')),
   );
   assert.equal(new Set(issued.map((row) => row.invoice.invoiceNumber)).size, 2);
   for (const { invoice: issuedInvoice } of issued) {
+    assert.equal(
+      issuedInvoice.invoiceNumber,
+      drafts.find((i) => i.id === issuedInvoice.id).invoiceNumber,
+    );
     assert.match(issuedInvoice.invoiceNumber, /^\d{10}$/);
     assert.equal(issuedInvoice.status, 'issued');
     assert.deepEqual(issuedInvoice.company.name, settings.companyName);
@@ -193,8 +200,29 @@ test('issuing allocates unique numbers, freezes bilingual snapshots, locks edits
   await request(`/api/invoices/${id}/issue`, 'POST', undefined, 409);
   assert.equal(
     (await db.prepare('SELECT next_number FROM invoice_sequence').first()).next_number,
-    3,
+    252,
   );
+});
+
+test('legacy drafts receive a number on issue and new drafts respect the ten-digit limit', async () => {
+  await reset();
+  await request('/api/settings', 'PUT', settings);
+  const c = await customer();
+  const draft = await invoice(c.id);
+  await db.prepare('UPDATE invoices SET invoice_number = NULL WHERE id = ?').bind(draft.id).run();
+  await request('/api/settings', 'PUT', { ...settings, nextInvoiceNumber: 9_999_999_998 });
+  assert.equal(
+    (await request(`/api/invoices/${draft.id}/issue`, 'POST')).invoice.invoiceNumber,
+    '9999999998',
+  );
+  const last = await invoice(c.id);
+  assert.equal(last.invoiceNumber, '9999999999');
+  await request('/api/invoices', 'POST', { customerId: c.id, items: [line()] }, 409);
+  assert.equal(
+    (await request(`/api/invoices/${last.id}/issue`, 'POST')).invoice.invoiceNumber,
+    last.invoiceNumber,
+  );
+  assert.equal((await request('/api/settings')).settings.nextInvoiceNumber, 10_000_000_000);
 });
 
 test('payments persist, reject draft and excess amounts, and mark invoices paid', async () => {
@@ -271,7 +299,7 @@ test('concurrent issue, edit, and payment requests cannot corrupt invoice state'
   assert.equal(stored.total, stored.items[0].total);
   assert.equal(
     (await db.prepare('SELECT next_number FROM invoice_sequence').first()).next_number,
-    2,
+    3,
   );
 });
 
@@ -307,6 +335,11 @@ test('validation rejects missing English, invalid money, empty patches, and inva
     [`/api/customers/${c.id}`, 'PATCH', { address: { en: '   ' } }],
     ['/api/settings', 'PUT', { ...settings, companyName: { bg: 'Име' } }],
     ['/api/settings', 'PUT', { ...settings, currency: 'euro' }],
+    ...[0, 1.5, 10_000_000_000].map((nextInvoiceNumber) => [
+      '/api/settings',
+      'PUT',
+      { ...settings, nextInvoiceNumber },
+    ]),
     ['/api/invoices', 'POST', { customerId: c.id, items: [] }],
     ['/api/invoices', 'POST', { customerId: c.id, items: [line(1.005)] }],
     ['/api/invoices', 'POST', { customerId: c.id, items: [line(1, 0)] }],
@@ -383,7 +416,7 @@ test('D1 failures roll back invoice creation, item replacement, and number alloc
     await request(`/api/invoices/${draft.id}/issue`, 'POST', undefined, 500);
     assert.equal(
       (await db.prepare('SELECT next_number FROM invoice_sequence').first()).next_number,
-      1,
+      3,
     );
     assert.equal((await request(`/api/invoices/${draft.id}`)).invoice.status, 'draft');
   } finally {
@@ -391,7 +424,7 @@ test('D1 failures roll back invoice creation, item replacement, and number alloc
   }
   assert.equal(
     (await request(`/api/invoices/${draft.id}/issue`, 'POST')).invoice.invoiceNumber,
-    '0000000001',
+    '0000000002',
   );
 });
 

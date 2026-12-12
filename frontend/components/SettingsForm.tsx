@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import type { SubmitEvent } from 'react';
+import { MAX_INVOICE_NUMBER } from '../../src/types';
 import { api } from '../lib/api';
 import { errorMessage } from '../lib/format';
-import type { Settings } from '../lib/types';
+import type { Settings, SettingsInput } from '../lib/types';
 import Field from './Field';
 import LanguageSwitch, { type Language } from './LanguageSwitch';
 
@@ -23,7 +24,9 @@ export default function SettingsForm({
     }
     const fields = new FormData(event.currentTarget);
     const value = (name: string) => String(fields.get(name) ?? '').trim();
-    const body: Settings = {
+    const nextInvoiceNumber = Number(value('next-invoice-number'));
+    const body: SettingsInput = {
+      ...(nextInvoiceNumber !== settings?.nextInvoiceNumber && { nextInvoiceNumber }),
       companyName: { en: value('company-name-en'), bg: value('company-name-bg') },
       companyAddress: {
         en: value('company-address-en') || null,
@@ -94,6 +97,16 @@ export default function SettingsForm({
               required={false}
               maxLength={200}
               defaultValue={settings?.companyNumber ?? ''}
+            />
+            <Field
+              label="Next invoice number"
+              name="next-invoice-number"
+              type="number"
+              min={1}
+              max={MAX_INVOICE_NUMBER}
+              readOnly={(settings?.nextInvoiceNumber ?? 1) > MAX_INVOICE_NUMBER}
+              step={1}
+              defaultValue={settings?.nextInvoiceNumber ?? 1}
             />
             <Field
               label="Currency"
