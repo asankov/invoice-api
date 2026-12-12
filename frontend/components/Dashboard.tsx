@@ -175,7 +175,18 @@ export default function Dashboard() {
           }}
           onInvoice={(invoice) => {
             setWorkspace(
-              (current) => current && { ...current, invoices: [invoice, ...current.invoices] },
+              (current) =>
+                current && {
+                  ...current,
+                  invoices: [invoice, ...current.invoices],
+                  settings:
+                    current.settings && invoice.invoiceNumber
+                      ? {
+                          ...current.settings,
+                          nextInvoiceNumber: Number(invoice.invoiceNumber) + 1,
+                        }
+                      : current.settings,
+                },
             );
             setToast('Draft invoice created.');
           }}

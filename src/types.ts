@@ -157,12 +157,15 @@ export const Payment = PaymentInput.extend({
   reference: z.string().nullable(),
   createdAt: z.string(),
 });
-export const Settings = z.object({
+export const MAX_INVOICE_NUMBER = 9_999_999_999;
+export const SettingsInput = z.object({
+  nextInvoiceNumber: z.number().int().min(1).max(MAX_INVOICE_NUMBER).optional(),
   companyName: BilingualText,
   companyAddress: BilingualAddress.optional(),
   companyNumber: z.string().trim().max(200).nullish(),
   currency: z.string().regex(/^[A-Z]{3}$/, 'Use a three-letter uppercase currency code'),
 });
+export const Settings = SettingsInput.extend({ nextInvoiceNumber: z.number().int().positive() });
 export const Dashboard = z.object({
   customerCount: z.number(),
   invoiceCount: z.number(),

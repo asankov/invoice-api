@@ -1,4 +1,11 @@
-import type { Customer, CustomerInput, Invoice, InvoiceDraft, Settings } from './types';
+import type {
+  Customer,
+  CustomerInput,
+  Invoice,
+  InvoiceDraft,
+  Settings,
+  SettingsInput,
+} from './types';
 
 export class ApiError extends Error {
   constructor(
@@ -57,7 +64,7 @@ export const api = {
       throw error;
     }
   },
-  saveSettings: async (body: Settings) =>
+  saveSettings: async (body: SettingsInput) =>
     (await request<{ settings: Settings }>('settings', body, 'PUT')).settings,
   createCustomer: async (body: CustomerInput) =>
     (await request<{ customer: Customer }>('customers', body)).customer,
