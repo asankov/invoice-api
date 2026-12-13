@@ -399,7 +399,12 @@ test('D1 failures roll back invoice creation, item replacement, and number alloc
     );
     assert.deepEqual(error, { error: 'Internal server error' });
     assert.equal((await request('/api/invoices')).total, 0);
+    const products = [{ newProduct: { name: { en: 'reject' }, price: 5, currency: 'EUR' } }];
+    await request('/api/invoices', 'POST', { customerId: c.id, products }, 500);
+    assert.equal((await request('/api/products')).total, 0);
     const draft = await invoice(c.id);
+    await request(`/api/invoices/${draft.id}`, 'PATCH', { products }, 500);
+    assert.equal((await request('/api/products')).total, 0);
     await request(`/api/invoices/${draft.id}`, 'PATCH', { items: [rejectedLine] }, 500);
     assert.deepEqual((await request(`/api/invoices/${draft.id}`)).invoice, draft);
   } finally {
@@ -590,7 +595,7 @@ test('product inputs reject invalid prices, currencies, translations, overrides,
     { customerId: c.id },
     { customerId: c.id, products: [] },
     { customerId: c.id, products: [{ productId: p.id, quantity: 0 }] },
-    { customerId: c.id, products: [{ productId: p.id, price: 0 }] },
+    { customerId: c.id, products: [{ productId: p.id, price: -1 }] },
     { customerId: c.id, products: [{ productId: p.id }], items: [line()] },
   ]) {
     await request('/api/invoices', 'POST', body, 400);
@@ -641,4 +646,36 @@ test('English-only records can be saved, issued, and paid without Bulgarian tran
     await request(`/api/invoices/${draft.id}/payments`, 'POST', { amount: 10 }, 201);
     assert.equal((await request(`/api/invoices/${draft.id}`)).invoice.status, 'paid');
   }
+});
+
+test('drafts mix catalog selections, inline product creation and freeform lines', async () => {
+  await reset();
+  await request('/api/settings', 'PUT', settings);
+  const c = await customer();
+  const existing = await catalogProduct(5, 'USD');
+  const products = [
+    { name: { en: 'Delivery' }, price: 2 },
+    { productId: existing.id, name: { en: 'Custom service' }, price: 0 },
+    { newProduct: { name: { en: 'Parts' }, price: 4, currency: 'USD' }, price: 3 },
+  ];
+  await request('/api/invoices', 'POST', { customerId: c.id, products, total: 99 }, 400);
+  assert.equal((await request('/api/products')).total, 1);
+  const draft = (await request('/api/invoices', 'POST', { customerId: c.id, products }, 201))
+    .invoice;
+  assert.equal(draft.currency, 'USD');
+  assert.equal(draft.total, 5);
+  assert.equal(draft.products[0].productId, null);
+  assert.deepEqual(draft.products[1].name, { en: 'Custom service', bg: text.bg });
+  assert.deepEqual(draft.products[2].name, { en: 'Parts', bg: null });
+  assert.deepEqual((await request('/api/products/' + existing.id)).product, existing);
+  const id = draft.products[2].productId;
+  const edited = (
+    await request('/api/invoices/' + draft.id, 'PATCH', {
+      products: [{ productId: id, name: { en: 'Replacement' }, price: 7 }],
+    })
+  ).invoice;
+  assert.equal(edited.total, 7);
+  const original = (await request('/api/products/' + id)).product;
+  assert.deepEqual(original.name, { en: 'Parts', bg: null });
+  assert.equal(original.price, 4);
 });

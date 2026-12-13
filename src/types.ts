@@ -72,13 +72,19 @@ export const InvoiceItemInput = z.object({
   unitPrice: Money,
   taxRate: z.number().min(0).max(100).multipleOf(0.01).default(0),
 });
-export const InvoiceProductInput = z
-  .object({
-    productId: z.string().min(1),
-    quantity: InvoiceItemInput.shape.quantity.default(1),
-    taxRate: InvoiceItemInput.shape.taxRate,
-  })
-  .strict();
+const lineFields = {
+  quantity: InvoiceItemInput.shape.quantity.default(1),
+  taxRate: InvoiceItemInput.shape.taxRate,
+};
+const lineOverrides = {
+  name: BilingualText.partial().optional(),
+  price: Money.optional(),
+};
+export const InvoiceProductInput = z.union([
+  z.strictObject({ productId: z.string().min(1), ...lineOverrides, ...lineFields }),
+  z.strictObject({ newProduct: ProductInput, ...lineOverrides, ...lineFields }),
+  z.strictObject({ name: BilingualText, price: Money, ...lineFields }),
+]);
 const InvoiceFields = z.object({
   customerId: z.string().min(1),
   // Accepted for existing clients, but verified against server-calculated totals.

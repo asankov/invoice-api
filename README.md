@@ -167,7 +167,7 @@ Storage conventions:
 - API text fields use `{ "bg": "…", "en": "…" }`. Customer creation requires English for `name`; Bulgarian can be omitted or set to `null`. The `address` object and each translation are optional;
   send `null` for an address translation to clear it. Customer PATCH accepts individual translations,
   such as `{ "name": { "en": "New name" } }`. Invoice input includes a nonempty
-  `products` array selecting catalog entries by `productId` and quantity.
+  `products` array of catalog selections, new products, or freeform lines.
   Blank English names and descriptions are rejected. Blank Bulgarian translations are normalized to `null`; PATCH can clear Bulgarian with a blank string or `null`.
 - Migration `0004_optional_bulgarian.sql` makes Bulgarian translations nullable while preserving existing records. Issued/paid invoices require English customer
   and company name snapshots; Bulgarian and address snapshots are optional.
@@ -216,16 +216,20 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p 'test_*.py'
   ```
 
 - Manage catalog entries with `GET/POST /api/products` and
-  `GET/PATCH/DELETE /api/products/:id`. Products have bilingual `name`, nonnegative
+  `GET/PATCH/DELETE /api/products/:id`. Products require `name.en` and accept optional `name.bg`, with nonnegative
   `price`, and `currency` restricted to `USD` or `EUR`. PATCH can update individual
   name translations. DELETE returns 204; missing IDs return 404.
-- Create drafts with a customer ID and 1-100 `products` selections. Each selection
-  has `productId`, positive `quantity` (default 1, up to six decimal places), and
-  optional `taxRate` percentage (default 0, up to two decimal places). Names,
-  prices, and currencies are copied from the catalog on creation/replacement;
-  clients cannot override them in the selection. `dueDate` and `notes` are optional
-  and nullable. Invoice currency comes from the selected products; mixed currencies
-  are rejected with 400. No currency conversion is performed.
+- Create drafts with a customer ID and 1–100 lines in `products`. Mix any of
+  these forms in the same array:
+  - Select a catalog entry with `{"productId":"<id>"}`.
+  - Create a reusable entry with `{"newProduct":{"name":{"en":"Consulting"},"price":90,"currency":"EUR"}}`.
+    The catalog entry and invoice are saved together.
+  - Enter a one-off line with `{"name":{"en":"Delivery"},"price":12}`.
+  Each form accepts `quantity` (default 1) and `taxRate` (default 0).
+  On a catalog selection or inline creation, top-level `name` translations and
+  `price` override only the invoice line. Freeform lines use the catalog
+  lines' currency, or the draft/settings currency when all lines are freeform.
+  Catalog lines on one invoice must share a currency.
 - Invoice responses include a denormalized `products` list: bilingual `name`,
   `price`, `currency`, source `productId`, quantity, tax rate, and computed amounts.
   These snapshots are independent even while the invoice is a draft. Updating or
