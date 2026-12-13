@@ -8,6 +8,7 @@ import {
   type InvoiceInput,
   type InvoicePatch,
   type InvoiceProductInput,
+  type ProductInput,
   type PaymentInput,
   MAX_INVOICE_NUMBER,
   type SettingsInput,
@@ -23,7 +24,9 @@ import type {
 import { fail } from './errors';
 
 type InvoiceWithPaid = InvoiceRow & { paid_minor: number };
+type CatalogInput = z.infer<typeof ProductInput>;
 type SnapshotItem = z.infer<typeof InvoiceItemInput> & {
+  newProduct?: CatalogInput;
   productId: string | null;
   currency: string;
 };
@@ -265,24 +268,47 @@ export async function listInvoices(db: D1Database, limit: number, offset: number
 async function resolveProducts(
   db: D1Database,
   selections: z.infer<typeof InvoiceProductInput>[],
+  defaultCurrency: string,
 ): Promise<SnapshotItem[]> {
   // One query gives all selected products a consistent catalog snapshot, even if
   // catalog entries are edited concurrently. Stored invoice rows never join back.
   const { results } = await db
     .prepare('SELECT * FROM products WHERE id IN (SELECT value FROM json_each(?))')
-    .bind(JSON.stringify(selections.map((selection) => selection.productId)))
+    .bind(JSON.stringify(selections.flatMap((s) => ('productId' in s ? [s.productId] : []))))
     .all<ProductRow>();
   const products = new Map(results.map((product) => [product.id, product]));
+  const currency =
+    results[0]?.currency ??
+    selections.find((line) => 'newProduct' in line)?.newProduct.currency ??
+    defaultCurrency;
   const items = selections.map((selection) => {
-    const product = products.get(selection.productId);
-    if (!product) {
-      fail(404, `Product not found: ${selection.productId}`);
+    let source: Pick<CatalogInput, 'name' | 'price'> & { currency: string };
+    let productId: string | null = null;
+    if ('productId' in selection) {
+      const row = products.get(selection.productId);
+      if (!row) {
+        fail(404, `Product not found: ${selection.productId}`);
+      }
+      productId = row.id;
+      source = {
+        name: { bg: row.name_bg, en: row.name_en },
+        price: major(row.price_minor),
+        currency: row.currency,
+      };
+    } else if ('newProduct' in selection) {
+      source = selection.newProduct;
+      productId = crypto.randomUUID();
+    } else {
+      source = { name: selection.name, price: selection.price, currency };
     }
+    const en = selection.name?.en ?? source.name.en;
+    const bg = selection.name?.bg === undefined ? source.name.bg : selection.name.bg;
     return {
-      productId: product.id,
-      description: { bg: product.name_bg, en: product.name_en },
-      unitPrice: major(product.price_minor),
-      currency: product.currency,
+      productId,
+      newProduct: 'newProduct' in selection ? selection.newProduct : undefined,
+      description: { bg: bg ?? null, en },
+      unitPrice: selection.price ?? source.price,
+      currency: source.currency,
       quantity: selection.quantity,
       taxRate: selection.taxRate,
     };
@@ -322,8 +348,8 @@ function itemStatements(
   token: string,
   lines: ReturnType<typeof calculate>['lines'],
 ) {
-  return lines.map((line, position) =>
-    db
+  return lines.flatMap((line, position) => {
+    const item = db
       .prepare(
         `INSERT INTO invoice_items
     (id, invoice_id, position, description_bg, description_en, quantity, unit_price_minor, tax_rate, subtotal_minor, tax_minor, total_minor, product_id, currency)
@@ -346,8 +372,27 @@ function itemStatements(
         line.currency,
         id,
         token,
-      ),
-  );
+      );
+    const product = line.newProduct;
+    if (!product) {
+      return [item];
+    }
+    const insertProduct = db
+      .prepare(
+        `INSERT INTO products (id, name_bg, name_en, price_minor, currency)
+      SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM invoices WHERE id = ? AND mutation_token = ? AND status = 'draft')`,
+      )
+      .bind(
+        line.productId,
+        product.name.bg ?? null,
+        product.name.en,
+        minor(product.price),
+        product.currency,
+        id,
+        token,
+      );
+    return [insertProduct, item];
+  });
 }
 export async function createInvoice(db: D1Database, input: z.infer<typeof InvoiceInput>) {
   const settings = await getSettings(db).catch((error) => {
@@ -357,7 +402,7 @@ export async function createInvoice(db: D1Database, input: z.infer<typeof Invoic
     throw error;
   });
   const items = input.products
-    ? await resolveProducts(db, input.products)
+    ? await resolveProducts(db, input.products, settings.currency)
     : input.items!.map((item) => ({
         ...item,
         productId: null,
@@ -409,7 +454,7 @@ export async function editInvoice(db: D1Database, id: string, input: z.infer<typ
     fail(404, 'Customer not found');
   }
   const items = input.products
-    ? await resolveProducts(db, input.products)
+    ? await resolveProducts(db, input.products, current.currency)
     : input.items
       ? input.items.map((item) => ({ ...item, productId: null, currency: current.currency }))
       : current.items;
