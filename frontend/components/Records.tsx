@@ -118,7 +118,7 @@ export default function Records({ page, invoices, customers, onInvoice }: Props)
                     <strong>{customer.name.en}</strong>
                     <small lang="bg">{customer.name.bg}</small>
                   </td>
-                  <td>
+                  <td className="address">
                     {customer.address?.en || '—'}
                     <small lang="bg">{customer.address?.bg}</small>
                   </td>

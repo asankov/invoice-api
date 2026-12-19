@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { SubmitEvent } from 'react';
 import { api } from '../lib/api';
 import { errorMessage, totalFor } from '../lib/format';
-import type { Customer, Invoice } from '../lib/types';
+import type { Customer, Invoice, Settings } from '../lib/types';
+import { readAddress } from './AddressFields';
 import CustomerFields from './CustomerFields';
 import LanguageSwitch, { type Language } from './LanguageSwitch';
 import InvoiceDetail from './InvoiceDetail';
@@ -12,7 +13,7 @@ export type EditorMode = 'invoice' | 'customer' | Invoice;
 type Props = {
   initial: EditorMode;
   customers: Customer[];
-  currency: string;
+  settings: Settings | null;
   onClose: () => void;
   onCustomer: (customer: Customer) => void;
   onInvoice: (invoice: Invoice) => void;
@@ -20,7 +21,7 @@ type Props = {
 export default function Editor({
   initial,
   customers,
-  currency,
+  settings,
   onClose,
   onCustomer,
   onInvoice,
@@ -67,7 +68,7 @@ export default function Editor({
         }
         const customer = await api.createCustomer({
           name,
-          address: { en: value('address-en') || null, bg: value('address-bg') || null },
+          address: readAddress(fields),
           number: value('number') || null,
         });
         onCustomer(customer);
@@ -142,7 +143,7 @@ export default function Editor({
         <fieldset className="form-fields" disabled={saving}>
           {!detail && <LanguageSwitch language={language} onChange={setLanguage} />}
           {detail ? (
-            <InvoiceDetail invoice={mode} customers={customers} />
+            <InvoiceDetail invoice={mode} customers={customers} settings={settings} />
           ) : mode === 'customer' ? (
             <CustomerFields language={language} />
           ) : (
@@ -150,7 +151,7 @@ export default function Editor({
               language={language}
               draft={draft}
               customers={customers}
-              currency={currency}
+              currency={settings?.currency ?? 'EUR'}
               onChange={setDraft}
               onCustomer={() => {
                 setReturnToInvoice(true);

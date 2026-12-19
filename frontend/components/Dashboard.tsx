@@ -134,7 +134,7 @@ export default function Dashboard() {
         <Editor
           initial={editor}
           customers={workspace.customers}
-          currency={settings?.currency ?? 'EUR'}
+          settings={settings}
           onClose={() => setEditor(null)}
           onCustomer={(customer) => {
             setWorkspace(

@@ -1,3 +1,4 @@
+import AddressFields from './AddressFields';
 import Field from './Field';
 import type { Language } from './LanguageSwitch';
 
@@ -22,21 +23,7 @@ export default function CustomerFields({ language }: { language: Language }) {
           placeholder="Име на фирма или лице"
           lang="bg"
         />
-        <Field
-          label="Address · English"
-          hidden={language !== 'en'}
-          name="address-en"
-          required={false}
-          placeholder="Street, city, postal code"
-        />
-        <Field
-          label="Address · Bulgarian"
-          hidden={language !== 'bg'}
-          name="address-bg"
-          required={false}
-          placeholder="Улица, град, пощенски код"
-          lang="bg"
-        />
+        <AddressFields language={language} />
       </div>
       <Field
         label="Contact number"

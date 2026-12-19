@@ -131,7 +131,13 @@ describe('Astro dashboard island', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('English');
     expect(fetch.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
     await userEvent.type(screen.getByRole('textbox', { name: 'Name · English' }), 'Customer');
+    fireEvent.change(screen.getByLabelText(/Address · English/), {
+      target: { value: 'Main St\n\n  Floor 2' },
+    });
     await userEvent.click(screen.getByRole('button', { name: 'BG', exact: true }));
+    fireEvent.change(screen.getByLabelText(/Address · Bulgarian/), {
+      target: { value: 'София\nЕтаж 2' },
+    });
     expect(
       (screen.getByRole('textbox', { name: /Name · Bulgarian/ }) as HTMLInputElement).value,
     ).toBe('Клиент');
@@ -143,6 +149,10 @@ describe('Astro dashboard island', () => {
       ([url, init]) => url === '/api/customers' && init?.method === 'POST',
     );
     expect(JSON.parse(String(request?.[1]?.body)).name).toEqual({ en: 'Customer', bg: 'Клиент' });
+    expect(JSON.parse(String(request?.[1]?.body)).address).toEqual({
+      en: 'Main St\n\n  Floor 2',
+      bg: 'София\nЕтаж 2',
+    });
   });
 
   it('preserves invoice descriptions when switching languages and adding lines', async () => {
@@ -184,7 +194,13 @@ describe('Astro dashboard island', () => {
       screen.getByRole('textbox', { name: 'Company name · English' }),
       'Company',
     );
+    fireEvent.change(screen.getByLabelText(/Company address · English/), {
+      target: { value: 'Main St\n\n  Floor 2' },
+    });
     await userEvent.click(screen.getByRole('button', { name: 'BG', exact: true }));
+    fireEvent.change(screen.getByLabelText(/Company address · Bulgarian/), {
+      target: { value: 'София\nЕтаж 2' },
+    });
     expect(
       (screen.getByRole('textbox', { name: /Company name · Bulgarian/ }) as HTMLInputElement)
         .required,
@@ -193,6 +209,10 @@ describe('Astro dashboard island', () => {
     await screen.findByRole('button', { name: 'Save changes' });
     const request = fetch.mock.calls.find(([, init]) => init?.method === 'PUT');
     expect(JSON.parse(String(request?.[1]?.body)).companyName).toEqual({ en: 'Company', bg: '' });
+    expect(JSON.parse(String(request?.[1]?.body)).companyAddress).toEqual({
+      en: 'Main St\n\n  Floor 2',
+      bg: 'София\nЕтаж 2',
+    });
   });
 
   it('handles first-time company setup and saves bilingual settings with nullable addresses', async () => {
@@ -309,7 +329,12 @@ describe('Astro dashboard island', () => {
       paidTotal: 0.5,
       customer: {
         name: { en: 'Snapshot name', bg: 'Име' },
-        address: { en: 'Snapshot address' },
+        address: { en: 'Snapshot address\n\n  Floor 2' },
+        number: null,
+      },
+      company: {
+        name: { en: 'Supplier' },
+        address: { bg: 'София\nЕтаж 2' },
         number: null,
       },
       items: [{ ...invoice().items[0]!, tax: 0.2, taxRate: 20, total: 1.21 }],
@@ -324,7 +349,8 @@ describe('Astro dashboard island', () => {
     expect(screen.getByText('1 of 2 invoices')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'invoice-1' }));
     const dialog = screen.getByRole('dialog');
-    expect(dialog.textContent).toContain('Snapshot address');
+    expect(dialog.textContent).toContain('Snapshot address\n\n  Floor 2');
+    expect(dialog.textContent).toContain('София\nЕтаж 2');
     expect(dialog.textContent).not.toContain('Current address');
     expect(within(dialog).getAllByText('$1.21')).toHaveLength(2);
   });
