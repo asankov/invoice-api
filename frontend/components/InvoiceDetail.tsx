@@ -33,6 +33,7 @@ export default function InvoiceDetail({
   customers: Customer[];
   settings: Settings | null;
 }) {
+  const method = invoice.paymentMethod;
   const customer = customerFor(invoice, customers);
   const company =
     invoice.company ??
@@ -42,7 +43,10 @@ export default function InvoiceDetail({
   return (
     <>
       <div className="detail-meta">
-        <span>{invoice.invoiceNumber || 'Draft invoice'}</span>
+        <span>
+          <span className="print-heading">Invoice </span>
+          {invoice.invoiceNumber || 'Draft invoice'}
+        </span>
         <span className={`status ${invoice.status}`}>{invoice.status}</span>
       </div>
       <div className="detail-parties">
@@ -82,6 +86,21 @@ export default function InvoiceDetail({
         <span>Total</span>
         <strong>{money(invoice.total, invoice.currency)}</strong>
       </div>
+      {method && (
+        <section className="payment-details">
+          <h3 className="section-title">Payment method</h3>
+          {method.type === 'cash' ? (
+            'Cash'
+          ) : (
+            <>
+              <strong>Bank transfer</strong>
+              <div>Bank: {method.bank}</div>
+              <div>IBAN: {method.iban}</div>
+              <div>BIC/SWIFT: {method.bic}</div>
+            </>
+          )}
+        </section>
+      )}
     </>
   );
 }

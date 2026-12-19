@@ -7,6 +7,7 @@ export type Invoice = z.infer<typeof schemas.Invoice>;
 export type Settings = z.infer<typeof schemas.Settings>;
 export type SettingsInput = z.infer<typeof schemas.SettingsInput>;
 export type InvoiceDraft = {
+  paymentMethodId: string;
   customerId: string;
   items: { description: { en: string; bg: string }; quantity: number; unitPrice: number }[];
 };

@@ -137,7 +137,10 @@ is deferred and returns HTTP 501.
 The initial schema contains `customers`, `invoices`, `invoice_items`, `payments`,
 and a singleton `settings` table (`id = 1`). Migration `0002` adds an invoice-number
 sequence, invoice revisions, and line-item tax rates. Migration `0003` adds the
-product catalog and currency/source-ID fields on invoice snapshots. The dashboard aggregates
+product catalog and currency/source-ID fields on invoice snapshots. Migration `0005`
+stores one bank account per row in `payment_methods`. A partial unique index allows
+one default account. Cash is the fallback. Separate invoice columns preserve the
+selected bank details even when the account changes or is removed. The dashboard aggregates
 these tables rather than storing a separate copy of its totals. This assumes one company
 per database. Settings are created during company setup; no example data is seeded.
 
@@ -209,9 +212,27 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p 'test_*.py'
   {
     "companyName": { "bg": "Примерна фирма", "en": "Example Company" },
     "currency": "EUR",
-    "nextInvoiceNumber": 250
+    "nextInvoiceNumber": 250,
+    "paymentMethods": {
+      "defaultId": "cash",
+      "bankTransfers": [
+        {
+          "id": "970fe936-e503-4fc7-8fdc-f504ced0679e",
+          "bank": "Example Bank",
+          "iban": "BG80BNBG96611020345678",
+          "bic": "BNBGBGSD"
+        }
+      ]
+    }
   }
   ```
+
+  Omit `paymentMethods` to preserve the saved configuration. Set `defaultId` to
+  `cash` or the UUID of a configured transfer. New invoices use that default
+  unless you supply `paymentMethodId` on POST. Draft PATCH accepts the same field.
+  Each invoice stores its own `paymentMethod` snapshot. Older invoices without a
+  recorded method return null. Open an invoice and choose **Print invoice** to
+  print the saved details or save a PDF through the browser.
 
 - Manage catalog entries with `GET/POST /api/products` and
   `GET/PATCH/DELETE /api/products/:id`. Products require `name.en` and accept optional `name.bg`, with nonnegative

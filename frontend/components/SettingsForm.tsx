@@ -5,6 +5,7 @@ import { api } from '../lib/api';
 import { errorMessage } from '../lib/format';
 import type { Settings, SettingsInput } from '../lib/types';
 import AddressFields, { readAddress } from './AddressFields';
+import { PaymentMethods } from './PaymentMethods';
 import Field from './Field';
 import LanguageSwitch, { type Language } from './LanguageSwitch';
 
@@ -15,6 +16,9 @@ export default function SettingsForm({
   settings: Settings | null;
   onSave: (settings: Settings) => void;
 }) {
+  const [paymentMethods, setPaymentMethods] = useState<Settings['paymentMethods']>(
+    settings?.paymentMethods ?? { bankTransfers: [], defaultId: 'cash' },
+  );
   const [saving, setSaving] = useState(false);
   const [language, setLanguage] = useState<Language>('en');
   const [error, setError] = useState('');
@@ -28,6 +32,7 @@ export default function SettingsForm({
     const nextInvoiceNumber = Number(value('next-invoice-number'));
     const body: SettingsInput = {
       ...(nextInvoiceNumber !== settings?.nextInvoiceNumber && { nextInvoiceNumber }),
+      paymentMethods,
       companyName: { en: value('company-name-en'), bg: value('company-name-bg') },
       companyAddress: readAddress(fields, 'company-'),
       companyNumber: value('company-number') || null,
@@ -105,6 +110,9 @@ export default function SettingsForm({
           Use a three-letter currency code. New invoices use this currency; existing invoices keep
           their original currency.
         </p>
+        <fieldset disabled={saving} className="form-fields">
+          <PaymentMethods methods={paymentMethods} onChange={setPaymentMethods} />
+        </fieldset>
         {error && (
           <p className="form-error" role="alert">
             {error}

@@ -89,7 +89,28 @@ export const InvoiceProductInput = z.union([
   z.strictObject({ newProduct: ProductInput, ...lineOverrides, ...lineFields }),
   z.strictObject({ name: BilingualText, price: Money, ...lineFields }),
 ]);
+const BankTransfer = z.object({
+  id: z.uuid(),
+  bank: z.string().trim().min(1).max(200),
+  iban: z.string().trim().min(1).max(64),
+  bic: z.string().trim().min(1).max(20),
+});
+const PaymentMethodId = z.union([z.literal('cash'), BankTransfer.shape.id]);
+export const PaymentMethods = z
+  .object({
+    bankTransfers: z.array(BankTransfer),
+    defaultId: PaymentMethodId,
+  })
+  .refine(({ bankTransfers, defaultId }) => {
+    const ids = new Set(bankTransfers.map(({ id }) => id));
+    return ids.size === bankTransfers.length && (defaultId === 'cash' || ids.has(defaultId));
+  }, 'Use unique bank transfer IDs and choose an available default payment method.');
+export const PaymentMethod = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('cash') }),
+  BankTransfer.extend({ type: z.literal('bankTransfer') }),
+]);
 const InvoiceFields = z.object({
+  paymentMethodId: PaymentMethodId.optional(),
   customerId: z.string().min(1),
   // Accepted for existing clients, but verified against server-calculated totals.
   total: Money.optional(),
@@ -134,6 +155,7 @@ const PartySnapshot = z.object({
   number: z.string().nullable(),
 });
 export const Invoice = z.object({
+  paymentMethod: PaymentMethod.nullable(),
   id: z.string(),
   customerId: z.string(),
   status: z.enum(['draft', 'issued', 'paid']),
@@ -169,13 +191,17 @@ export const Payment = PaymentInput.extend({
 });
 export const MAX_INVOICE_NUMBER = 9_999_999_999;
 export const SettingsInput = z.object({
+  paymentMethods: PaymentMethods.optional(),
   nextInvoiceNumber: z.number().int().min(1).max(MAX_INVOICE_NUMBER).optional(),
   companyName: BilingualText,
   companyAddress: BilingualAddress.optional(),
   companyNumber: z.string().trim().max(200).nullish(),
   currency: z.string().regex(/^[A-Z]{3}$/, 'Use a three-letter uppercase currency code'),
 });
-export const Settings = SettingsInput.extend({ nextInvoiceNumber: z.number().int().positive() });
+export const Settings = SettingsInput.extend({
+  paymentMethods: PaymentMethods,
+  nextInvoiceNumber: z.number().int().positive(),
+});
 export const Dashboard = z.object({
   customerCount: z.number(),
   invoiceCount: z.number(),

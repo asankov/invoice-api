@@ -445,7 +445,7 @@ h2 {
     font-weight: 500;
     background: #f7f7f7;
   }
-  .field select option:not([hidden]) + option:last-child {
+  .field select[name='customerId'] option:not([hidden]) + option:last-child {
     margin-top: 4px;
     border-top: 1px solid var(--line);
     font-weight: 500;
@@ -725,5 +725,49 @@ h2 {
   }
   .invoices .amount {
     grid-area: 1/2;
+  }
+}
+
+.payment-details {
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  break-inside: avoid;
+}
+.print-heading {
+  display: none;
+}
+@media print {
+  body:has(.invoice-detail[open]) :is(.site-header, main, #toast, .dialog-heading, .dialog-footer) {
+    display: none;
+  }
+  dialog.invoice-detail[open] {
+    position: static;
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    height: auto;
+    overflow: visible;
+    box-shadow: none;
+    border: none;
+  }
+  .invoice-detail::backdrop {
+    background: transparent;
+    backdrop-filter: none;
+  }
+  .invoice-detail #editor-form {
+    padding: 0;
+  }
+  .invoice-detail .table-container {
+    overflow: visible;
+  }
+  .invoice-detail td:first-child {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .invoice-detail tr {
+    break-inside: avoid;
+  }
+  .print-heading {
+    display: inline;
   }
 }

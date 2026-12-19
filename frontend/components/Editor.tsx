@@ -29,7 +29,9 @@ export default function Editor({
   const dialog = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState(initial);
   const [language, setLanguage] = useState<Language>('en');
-  const [draft, setDraft] = useState(emptyDraft);
+  const [draft, setDraft] = useState(() =>
+    emptyDraft(settings?.paymentMethods.defaultId ?? 'cash'),
+  );
   const [returnToInvoice, setReturnToInvoice] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -118,6 +120,7 @@ export default function Editor({
   }
   return (
     <dialog
+      className={detail ? 'invoice-detail' : undefined}
       ref={dialog}
       aria-labelledby="dialog-title"
       onCancel={(event) => {
@@ -151,7 +154,7 @@ export default function Editor({
               language={language}
               draft={draft}
               customers={customers}
-              currency={settings?.currency ?? 'EUR'}
+              settings={settings}
               onChange={setDraft}
               onCustomer={() => {
                 setReturnToInvoice(true);
@@ -171,6 +174,11 @@ export default function Editor({
           <button className="button" type="button" onClick={close} disabled={saving}>
             {detail ? 'Close' : returnToInvoice ? 'Back to invoice' : 'Cancel'}
           </button>
+          {detail && (
+            <button className="button primary" type="button" onClick={() => window.print()}>
+              Print invoice
+            </button>
+          )}
           {!detail && (
             <button className="button primary" disabled={saving}>
               {saving ? 'Creating…' : mode === 'invoice' ? 'Create invoice' : 'Add customer'}

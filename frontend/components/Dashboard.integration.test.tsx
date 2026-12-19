@@ -53,6 +53,16 @@ it('persists English-only company setup, an inline customer, and a rounded draft
   fireEvent.change(screen.getByLabelText('Company name · English'), {
     target: { value: 'Studio & Co' },
   });
+  await userEvent.click(screen.getByRole('button', { name: 'Add bank transfer' }));
+  for (const [label, value] of Object.entries({
+    Bank: 'Test Bank',
+    IBAN: 'BG1234',
+    'BIC/SWIFT': 'TESTBIC',
+  })) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  }
+  const transfer = 'Bank transfer · Test Bank · BG1234';
+  await userEvent.selectOptions(screen.getByLabelText('Default payment method'), transfer);
   await userEvent.click(screen.getByRole('button', { name: 'Save company settings' }));
   await screen.findByRole('button', { name: 'Save changes' });
   location.hash = '#invoices';
@@ -72,6 +82,9 @@ it('persists English-only company setup, an inline customer, and a rounded draft
     within(screen.getByRole('dialog')).getByRole('button', { name: 'Add customer' }),
   );
   await screen.findByRole('button', { name: 'Create invoice' });
+  expect(
+    (screen.getByLabelText('Payment method') as HTMLSelectElement).selectedOptions[0]?.textContent,
+  ).toBe(transfer);
   await userEvent.click(screen.getByRole('button', { name: 'Create invoice' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(screen.getByText('0000000001')).toBeTruthy();
@@ -87,4 +100,11 @@ it('persists English-only company setup, an inline customer, and a rounded draft
   await screen.findByText('0000000001');
   expect(screen.getByText('Studio & Co')).toBeTruthy();
   expect(screen.getByText('€1.01')).toBeTruthy();
+  await userEvent.click(screen.getByText('0000000001'));
+  for (const text of ['Bank transfer', 'Bank: Test Bank', 'IBAN: BG1234', 'BIC/SWIFT: TESTBIC']) {
+    expect(screen.getByText(text)).toBeTruthy();
+  }
+  const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+  await userEvent.click(screen.getByRole('button', { name: 'Print invoice' }));
+  expect(print).toHaveBeenCalledOnce();
 });

@@ -36,11 +36,25 @@ export interface SettingsRow extends Timestamps {
   currency: string;
 }
 
+export interface PaymentMethodRow {
+  id: string;
+  settings_id: number;
+  position: number;
+  bank: string;
+  iban: string;
+  bic: string;
+  is_default: 0 | 1;
+}
+
 export type InvoiceStatus = 'draft' | 'issued' | 'paid';
 
 export interface InvoiceRow extends Timestamps {
   id: string;
   customer_id: string;
+  payment_method_id: string | null;
+  payment_bank: string | null;
+  payment_iban: string | null;
+  payment_bic: string | null;
   revision: number;
   mutation_token: string | null;
   invoice_number: string | null;

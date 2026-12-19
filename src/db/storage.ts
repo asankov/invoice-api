@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { HTTPException } from 'hono/http-exception';
 import {
   MAX_MINOR,
+  type PaymentMethods,
+  PaymentMethod,
   type CustomerInput,
   type CustomerPatch,
   type InvoiceItemInput,
@@ -18,6 +20,7 @@ import type {
   SettingsRow,
   InvoiceRow,
   InvoiceItemRow,
+  PaymentMethodRow,
   PaymentRow,
   ProductRow,
 } from './models';
@@ -43,7 +46,12 @@ const customerResult = (r: CustomerRow) => ({
 const settingsQuery =
   'SELECT settings.*, next_number FROM settings JOIN invoice_sequence USING (id) WHERE id = 1';
 type SettingsWithSequence = SettingsRow & { next_number: number };
-const settingsResult = (r: SettingsWithSequence) => ({
+const paymentMethodsQuery = 'SELECT * FROM payment_methods WHERE settings_id = 1 ORDER BY position';
+const settingsResult = (r: SettingsWithSequence, methods: PaymentMethodRow[]) => ({
+  paymentMethods: {
+    defaultId: methods.find((method) => method.is_default)?.id ?? 'cash',
+    bankTransfers: methods.map(({ id, bank, iban, bic }) => ({ id, bank, iban, bic })),
+  },
   nextInvoiceNumber: r.next_number,
   companyName: { bg: r.company_name_bg, en: r.company_name_en },
   companyAddress: { bg: r.company_address_bg, en: r.company_address_en },
@@ -63,6 +71,18 @@ function invoiceResult(r: InvoiceWithPaid, items: InvoiceItemRow[]) {
     id: r.id,
     customerId: r.customer_id,
     status: r.status,
+    paymentMethod:
+      r.payment_method_id === null
+        ? null
+        : r.payment_method_id === 'cash'
+          ? { type: 'cash' as const }
+          : PaymentMethod.parse({
+              type: 'bankTransfer',
+              id: r.payment_method_id,
+              bank: r.payment_bank,
+              iban: r.payment_iban,
+              bic: r.payment_bic,
+            }),
     invoiceNumber: r.invoice_number,
     currency: r.currency,
     issueDate: r.issue_date,
@@ -182,24 +202,40 @@ export async function editCustomer(
   }
   return customerResult(row);
 }
-export async function getSettings(db: D1Database) {
-  const row = await db.prepare(settingsQuery).first<SettingsWithSequence>();
+async function readSettings(db: D1Database, writes: D1PreparedStatement[] = []) {
+  const results = await db.batch<SettingsWithSequence | PaymentMethodRow>([
+    ...writes,
+    db.prepare(settingsQuery),
+    db.prepare(paymentMethodsQuery),
+  ]);
+  if (writes.length && !results[0]!.meta.changes) {
+    fail(409, 'Choose a number higher than every existing invoice number.');
+  }
+  const row = results[writes.length]!.results[0] as SettingsWithSequence | undefined;
   if (!row) {
     fail(404, 'Company settings have not been configured');
   }
-  return settingsResult(row);
+  return settingsResult(row, results[writes.length + 1]!.results as PaymentMethodRow[]);
+}
+export async function getSettings(db: D1Database) {
+  return readSettings(db);
 }
 export async function updateSettings(db: D1Database, input: z.infer<typeof SettingsInput>) {
+  // A rejected counter change must also leave every payment method untouched.
+  const validNumber =
+    '(? IS NULL OR ? > (SELECT COALESCE(MAX(CAST(invoice_number AS INTEGER)), 0) FROM invoices))';
+  const next = input.nextInvoiceNumber ?? null;
   const upsert = db
     .prepare(
       `INSERT INTO settings
     (id, company_name_bg, company_name_en, company_address_bg, company_address_en, company_number, currency)
     SELECT 1, ?, ?, ?, ?, ?, ?
-    WHERE ? IS NULL OR ? > (SELECT COALESCE(MAX(CAST(invoice_number AS INTEGER)), 0) FROM invoices)
+    WHERE ${validNumber}
     ON CONFLICT(id) DO UPDATE SET
     company_name_bg = excluded.company_name_bg, company_name_en = excluded.company_name_en,
     company_address_bg = excluded.company_address_bg, company_address_en = excluded.company_address_en,
-    company_number = excluded.company_number, currency = excluded.currency, updated_at = CURRENT_TIMESTAMP`,
+    company_number = excluded.company_number, currency = excluded.currency,
+    updated_at = CURRENT_TIMESTAMP`,
     )
     .bind(
       input.companyName.bg ?? null,
@@ -208,8 +244,8 @@ export async function updateSettings(db: D1Database, input: z.infer<typeof Setti
       input.companyAddress?.en ?? null,
       input.companyNumber ?? null,
       input.currency,
-      input.nextInvoiceNumber ?? null,
-      input.nextInvoiceNumber ?? null,
+      next,
+      next,
     );
   const writes = [upsert];
   if (input.nextInvoiceNumber !== undefined) {
@@ -219,11 +255,32 @@ export async function updateSettings(db: D1Database, input: z.infer<typeof Setti
         .bind(input.nextInvoiceNumber),
     );
   }
-  const results = await db.batch<SettingsWithSequence>([...writes, db.prepare(settingsQuery)]);
-  if (!results[0]!.meta.changes) {
-    fail(409, 'Choose a number higher than every existing invoice number.');
+  if (input.paymentMethods) {
+    const { defaultId, bankTransfers } = input.paymentMethods;
+    writes.push(
+      db
+        .prepare(`DELETE FROM payment_methods WHERE settings_id = 1 AND ${validNumber}`)
+        .bind(next, next),
+    );
+    const insert =
+      db.prepare(`INSERT INTO payment_methods (id, position, bank, iban, bic, is_default)
+      SELECT ?, ?, ?, ?, ?, ? WHERE ${validNumber}`);
+    for (const [position, method] of bankTransfers.entries()) {
+      writes.push(
+        insert.bind(
+          method.id,
+          position,
+          method.bank,
+          method.iban,
+          method.bic,
+          Number(method.id === defaultId),
+          next,
+          next,
+        ),
+      );
+    }
   }
-  return settingsResult(results[writes.length]!.results[0]!);
+  return readSettings(db, writes);
 }
 export async function getInvoice(db: D1Database, id: string) {
   const [invoices, items] = await db.batch<Record<string, unknown>>([
@@ -394,6 +451,27 @@ function itemStatements(
     return [insertProduct, item];
   });
 }
+function resolvePaymentMethod(
+  methods: z.infer<typeof PaymentMethods>,
+  id = methods.defaultId,
+): z.infer<typeof PaymentMethod> {
+  if (id === 'cash') {
+    return { type: 'cash' };
+  }
+  const transfer = methods.bankTransfers.find((option) => option.id === id);
+  if (!transfer) {
+    fail(400, 'Choose an available payment method.');
+  }
+  return { type: 'bankTransfer', ...transfer };
+}
+
+function paymentColumns(method: z.infer<typeof PaymentMethod> | null) {
+  if (method?.type === 'bankTransfer') {
+    return [method.id, method.bank, method.iban, method.bic];
+  }
+  return [method?.type ?? null, null, null, null];
+}
+
 export async function createInvoice(db: D1Database, input: z.infer<typeof InvoiceInput>) {
   const settings = await getSettings(db).catch((error) => {
     if (error instanceof HTTPException && error.status === 404) {
@@ -417,8 +495,8 @@ export async function createInvoice(db: D1Database, input: z.infer<typeof Invoic
   const [insert] = await db.batch([
     db
       .prepare(
-        `INSERT INTO invoices (id, customer_id, currency, due_date, notes, subtotal_minor, tax_minor, total_minor, mutation_token, invoice_number)
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, printf('%010d', next_number) FROM invoice_sequence
+        `INSERT INTO invoices (id, customer_id, currency, due_date, notes, subtotal_minor, tax_minor, total_minor, mutation_token, payment_method_id, payment_bank, payment_iban, payment_bic, invoice_number)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, printf('%010d', next_number) FROM invoice_sequence
       WHERE id = 1 AND next_number <= ${MAX_INVOICE_NUMBER}`,
       )
       .bind(
@@ -431,6 +509,7 @@ export async function createInvoice(db: D1Database, input: z.infer<typeof Invoic
         amounts.tax,
         amounts.total,
         token,
+        ...paymentColumns(resolvePaymentMethod(settings.paymentMethods, input.paymentMethodId)),
       ),
     db.prepare(
       'UPDATE invoice_sequence SET next_number = next_number + 1 WHERE id = 1 AND changes() = 1',
@@ -460,14 +539,19 @@ export async function editInvoice(db: D1Database, id: string, input: z.infer<typ
       : current.items;
   const amounts = calculate(items, input.total);
   const token = crypto.randomUUID();
+  const paymentMethod =
+    input.paymentMethodId === undefined
+      ? current.paymentMethod
+      : resolvePaymentMethod((await getSettings(db)).paymentMethods, input.paymentMethodId);
   const statements = [
     db
       .prepare(
-        `UPDATE invoices SET customer_id = ?, due_date = ?, notes = ?, currency = ?,
+        `UPDATE invoices SET payment_method_id = ?, payment_bank = ?, payment_iban = ?, payment_bic = ?, customer_id = ?, due_date = ?, notes = ?, currency = ?,
     subtotal_minor = ?, tax_minor = ?, total_minor = ?, mutation_token = ?, revision = revision + 1, updated_at = CURRENT_TIMESTAMP
     WHERE id = ? AND status = 'draft' AND revision = ?`,
       )
       .bind(
+        ...paymentColumns(paymentMethod),
         input.customerId ?? current.customerId,
         input.dueDate === undefined ? current.dueDate : input.dueDate,
         input.notes === undefined ? current.notes : input.notes,
