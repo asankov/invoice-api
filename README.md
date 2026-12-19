@@ -72,7 +72,8 @@ limitation.
 Vitest and React Testing Library against the rendered dashboard, including forms
 connected to an isolated local D1 Worker. Access tests verify that the generated
 HTML and every JavaScript/CSS bundle require authentication. The runtime tests
-build the same Worker bundle used for deployment. Development and CI use Node.js 24.
+build the same Worker bundle used for deployment. Local development requires
+Node.js 26 or newer. CI and deployment use Node.js 26.
 
 ## GitHub Actions
 
@@ -86,7 +87,7 @@ with `npm run lint`, `npm run build`, `npm test`, and `npm run db:migrate:local`
 Lint includes ESLint and Prettier formatting checks. Run `npm run lint:fix` to fix
 lint violations and format the source, frontend, build scripts, and JavaScript tests; `npm run format`
 only applies formatting. ESLint requires braces and separate variable declarations.
-The checks use Node.js 24 and Python 3.14; the Python tests have no pip dependencies.
+The checks use Node.js 26 and Python 3.14. The Python tests have no pip dependencies.
 
 On pull requests, `.github/workflows/terraform.yml` runs when files matching
 `infra/**` change. Pull requests from this repository also run Terraform plan
