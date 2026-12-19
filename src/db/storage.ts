@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { HTTPException } from 'hono/http-exception';
 import {
   MAX_MINOR,
+  PaymentMethods,
+  PaymentMethod,
   type CustomerInput,
   type CustomerPatch,
   type InvoiceItemInput,
@@ -44,6 +46,9 @@ const settingsQuery =
   'SELECT settings.*, next_number FROM settings JOIN invoice_sequence USING (id) WHERE id = 1';
 type SettingsWithSequence = SettingsRow & { next_number: number };
 const settingsResult = (r: SettingsWithSequence) => ({
+  paymentMethods: PaymentMethods.parse(
+    r.payment_methods ? JSON.parse(r.payment_methods) : { defaultId: 'cash', bankTransfers: [] },
+  ),
   nextInvoiceNumber: r.next_number,
   companyName: { bg: r.company_name_bg, en: r.company_name_en },
   companyAddress: { bg: r.company_address_bg, en: r.company_address_en },
@@ -63,6 +68,7 @@ function invoiceResult(r: InvoiceWithPaid, items: InvoiceItemRow[]) {
     id: r.id,
     customerId: r.customer_id,
     status: r.status,
+    paymentMethod: r.payment_method ? PaymentMethod.parse(JSON.parse(r.payment_method)) : null,
     invoiceNumber: r.invoice_number,
     currency: r.currency,
     issueDate: r.issue_date,
@@ -193,13 +199,14 @@ export async function updateSettings(db: D1Database, input: z.infer<typeof Setti
   const upsert = db
     .prepare(
       `INSERT INTO settings
-    (id, company_name_bg, company_name_en, company_address_bg, company_address_en, company_number, currency)
-    SELECT 1, ?, ?, ?, ?, ?, ?
+    (id, company_name_bg, company_name_en, company_address_bg, company_address_en, company_number, currency, payment_methods)
+    SELECT 1, ?, ?, ?, ?, ?, ?, ?
     WHERE ? IS NULL OR ? > (SELECT COALESCE(MAX(CAST(invoice_number AS INTEGER)), 0) FROM invoices)
     ON CONFLICT(id) DO UPDATE SET
     company_name_bg = excluded.company_name_bg, company_name_en = excluded.company_name_en,
     company_address_bg = excluded.company_address_bg, company_address_en = excluded.company_address_en,
-    company_number = excluded.company_number, currency = excluded.currency, updated_at = CURRENT_TIMESTAMP`,
+    company_number = excluded.company_number, currency = excluded.currency,
+    payment_methods = COALESCE(excluded.payment_methods, settings.payment_methods), updated_at = CURRENT_TIMESTAMP`,
     )
     .bind(
       input.companyName.bg ?? null,
@@ -208,6 +215,7 @@ export async function updateSettings(db: D1Database, input: z.infer<typeof Setti
       input.companyAddress?.en ?? null,
       input.companyNumber ?? null,
       input.currency,
+      input.paymentMethods ? JSON.stringify(input.paymentMethods) : null,
       input.nextInvoiceNumber ?? null,
       input.nextInvoiceNumber ?? null,
     );
@@ -394,6 +402,20 @@ function itemStatements(
     return [insertProduct, item];
   });
 }
+function resolvePaymentMethod(
+  methods: z.infer<typeof PaymentMethods>,
+  id = methods.defaultId,
+): z.infer<typeof PaymentMethod> {
+  if (id === 'cash') {
+    return { type: 'cash' };
+  }
+  const transfer = methods.bankTransfers.find((option) => option.id === id);
+  if (!transfer) {
+    fail(400, 'Choose an available payment method.');
+  }
+  return { type: 'bankTransfer', ...transfer };
+}
+
 export async function createInvoice(db: D1Database, input: z.infer<typeof InvoiceInput>) {
   const settings = await getSettings(db).catch((error) => {
     if (error instanceof HTTPException && error.status === 404) {
@@ -417,8 +439,8 @@ export async function createInvoice(db: D1Database, input: z.infer<typeof Invoic
   const [insert] = await db.batch([
     db
       .prepare(
-        `INSERT INTO invoices (id, customer_id, currency, due_date, notes, subtotal_minor, tax_minor, total_minor, mutation_token, invoice_number)
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, printf('%010d', next_number) FROM invoice_sequence
+        `INSERT INTO invoices (id, customer_id, currency, due_date, notes, subtotal_minor, tax_minor, total_minor, mutation_token, payment_method, invoice_number)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, printf('%010d', next_number) FROM invoice_sequence
       WHERE id = 1 AND next_number <= ${MAX_INVOICE_NUMBER}`,
       )
       .bind(
@@ -431,6 +453,7 @@ export async function createInvoice(db: D1Database, input: z.infer<typeof Invoic
         amounts.tax,
         amounts.total,
         token,
+        JSON.stringify(resolvePaymentMethod(settings.paymentMethods, input.paymentMethodId)),
       ),
     db.prepare(
       'UPDATE invoice_sequence SET next_number = next_number + 1 WHERE id = 1 AND changes() = 1',
@@ -460,14 +483,19 @@ export async function editInvoice(db: D1Database, id: string, input: z.infer<typ
       : current.items;
   const amounts = calculate(items, input.total);
   const token = crypto.randomUUID();
+  const paymentMethod =
+    input.paymentMethodId === undefined
+      ? current.paymentMethod
+      : resolvePaymentMethod((await getSettings(db)).paymentMethods, input.paymentMethodId);
   const statements = [
     db
       .prepare(
-        `UPDATE invoices SET customer_id = ?, due_date = ?, notes = ?, currency = ?,
+        `UPDATE invoices SET payment_method = ?, customer_id = ?, due_date = ?, notes = ?, currency = ?,
     subtotal_minor = ?, tax_minor = ?, total_minor = ?, mutation_token = ?, revision = revision + 1, updated_at = CURRENT_TIMESTAMP
     WHERE id = ? AND status = 'draft' AND revision = ?`,
       )
       .bind(
+        paymentMethod ? JSON.stringify(paymentMethod) : null,
         input.customerId ?? current.customerId,
         input.dueDate === undefined ? current.dueDate : input.dueDate,
         input.notes === undefined ? current.notes : input.notes,

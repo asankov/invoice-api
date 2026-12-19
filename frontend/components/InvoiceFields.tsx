@@ -1,18 +1,24 @@
 import { useId, useState } from 'react';
 import { money, totalFor } from '../lib/format';
 import type { Customer, InvoiceDraft } from '../lib/types';
+import { MethodSelect } from './PaymentMethods';
+import type { Settings } from '../lib/types';
 import Field from './Field';
 import type { Language } from './LanguageSwitch';
 
 const addCustomerOption = 'add-customer';
 const emptyItem = () => ({ description: { en: '', bg: '' }, quantity: 1, unitPrice: NaN });
-export const emptyDraft = (): InvoiceDraft => ({ customerId: '', items: [emptyItem()] });
+export const emptyDraft = (paymentMethodId: string): InvoiceDraft => ({
+  paymentMethodId,
+  customerId: '',
+  items: [emptyItem()],
+});
 
 type Props = {
   language: Language;
   draft: InvoiceDraft;
   customers: Customer[];
-  currency: string;
+  settings: Settings | null;
   onChange: (draft: InvoiceDraft) => void;
   onCustomer: () => void;
 };
@@ -20,10 +26,11 @@ export default function InvoiceFields({
   language,
   draft,
   customers,
-  currency,
+  settings,
   onChange,
   onCustomer,
 }: Props) {
+  const currency = settings?.currency ?? 'EUR';
   const prefix = useId();
   const [keys, setKeys] = useState(() => draft.items.map((_, index) => index));
   function update(index: number, patch: Partial<InvoiceDraft['items'][number]>) {
@@ -62,6 +69,12 @@ export default function InvoiceFields({
           <option value={addCustomerOption}>+ Add a new customer</option>
         </select>
       </label>
+      <MethodSelect
+        label="Payment method"
+        bankTransfers={settings?.paymentMethods.bankTransfers ?? []}
+        value={draft.paymentMethodId}
+        onChange={(paymentMethodId) => onChange({ ...draft, paymentMethodId })}
+      />
       <h3 className="section-title">Invoice items</h3>
       <p className="form-note">
         English descriptions are required. Bulgarian descriptions are optional.

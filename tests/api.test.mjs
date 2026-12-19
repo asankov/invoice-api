@@ -90,7 +90,11 @@ test('empty database, settings upsert, and deferred PDF', async () => {
   assert.equal((await request('/api/settings')).settings.companyAddress.en, null);
   const updated = { ...settings, companyAddress: { bg: 'София', en: null }, companyNumber: '123' };
   await request('/api/settings', 'PUT', updated);
-  assert.deepEqual((await request('/api/settings')).settings, { ...updated, nextInvoiceNumber: 1 });
+  assert.deepEqual((await request('/api/settings')).settings, {
+    ...updated,
+    nextInvoiceNumber: 1,
+    paymentMethods: { defaultId: 'cash', bankTransfers: [] },
+  });
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM settings').first()).n, 1);
   await request('/api/invoices/any/pdf', 'GET', undefined, 501);
 });
@@ -691,4 +695,46 @@ test('drafts mix catalog selections, inline product creation and freeform lines'
   const original = (await request('/api/products/' + id)).product;
   assert.deepEqual(original.name, { en: 'Parts', bg: null });
   assert.equal(original.price, 4);
+});
+
+test('invoice payment methods use the default, allow overrides and preserve account snapshots', async () => {
+  await reset();
+  const c = await customer();
+  const first = { id: crypto.randomUUID(), bank: 'First', iban: 'BG12', bic: 'FIRST' };
+  const second = { ...first, id: crypto.randomUUID(), bank: 'Second', iban: 'BG34' };
+  const paymentMethods = { defaultId: second.id, bankTransfers: [first, second] };
+  await request('/api/settings', 'PUT', { ...settings, paymentMethods });
+  assert.deepEqual(
+    (await request('/api/settings', 'PUT', settings)).settings.paymentMethods,
+    paymentMethods,
+  );
+  const draft = await invoice(c.id);
+  assert.deepEqual(draft.paymentMethod, { type: 'bankTransfer', ...second });
+  const override = await invoice(c.id, [line()], { paymentMethodId: first.id });
+  assert.deepEqual(override.paymentMethod, { type: 'bankTransfer', ...first });
+  const path = '/api/invoices/' + override.id;
+  assert.deepEqual(
+    (await request(path, 'PATCH', { paymentMethodId: 'cash' })).invoice.paymentMethod,
+    { type: 'cash' },
+  );
+  await request('/api/settings', 'PUT', {
+    ...settings,
+    paymentMethods: { defaultId: 'cash', bankTransfers: [] },
+  });
+  await request(path, 'PATCH', { paymentMethodId: first.id }, 400);
+  assert.deepEqual((await invoice(c.id)).paymentMethod, { type: 'cash' });
+  const saved = await request('/api/invoices/' + draft.id, 'PATCH', { notes: 'test' });
+  assert.deepEqual(saved.invoice.paymentMethod, draft.paymentMethod);
+  for (const invalid of [
+    { ...paymentMethods, defaultId: crypto.randomUUID() },
+    { defaultId: 'cash', bankTransfers: [first, first] },
+    { defaultId: 'cash', bankTransfers: [{ ...first, bic: ' ' }] },
+  ]) {
+    const response = await mf.dispatchFetch('http://localhost/api/settings', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...settings, paymentMethods: invalid }),
+    });
+    assert([400, 422].includes(response.status));
+  }
 });

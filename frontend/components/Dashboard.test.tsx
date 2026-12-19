@@ -5,6 +5,7 @@ import Dashboard from './Dashboard';
 import type { Customer, Invoice, Settings } from '../lib/types';
 
 const settings: Settings = {
+  paymentMethods: { defaultId: 'cash', bankTransfers: [] },
   nextInvoiceNumber: 1,
   companyName: { en: 'Studio & Co', bg: 'Студио' },
   currency: 'EUR',
@@ -18,6 +19,7 @@ const customer: Customer = {
 };
 function invoice(extra: Partial<Invoice> = {}): Invoice {
   return {
+    paymentMethod: { type: 'cash' },
     id: 'invoice-1',
     customerId: customer.id,
     status: 'draft',
@@ -415,6 +417,7 @@ describe('Astro dashboard island', () => {
       ([url, init]) => url === '/api/invoices' && init?.method === 'POST',
     );
     expect(JSON.parse(String(request?.[1]?.body))).toEqual({
+      paymentMethodId: 'cash',
       customerId: customer.id,
       items: [
         {

@@ -28,6 +28,7 @@ export interface CustomerRow extends Timestamps {
 
 export interface SettingsRow extends Timestamps {
   id: 1;
+  payment_methods: string | null;
   company_name_bg: string | null;
   company_name_en: string;
   company_address_bg: string | null;
@@ -41,6 +42,7 @@ export type InvoiceStatus = 'draft' | 'issued' | 'paid';
 export interface InvoiceRow extends Timestamps {
   id: string;
   customer_id: string;
+  payment_method: string | null;
   revision: number;
   mutation_token: string | null;
   invoice_number: string | null;
