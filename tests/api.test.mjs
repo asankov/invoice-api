@@ -710,6 +710,20 @@ test('invoice payment methods use the default, allow overrides and preserve acco
   );
   const draft = await invoice(c.id);
   assert.deepEqual(draft.paymentMethod, { type: 'bankTransfer', ...second });
+  await request(
+    '/api/settings',
+    'PUT',
+    {
+      ...settings,
+      nextInvoiceNumber: 1,
+      paymentMethods: { defaultId: 'cash', bankTransfers: [{ ...first, bank: 'Rejected' }] },
+    },
+    409,
+  );
+  assert.deepEqual((await request('/api/settings')).settings.paymentMethods, paymentMethods);
+  const updated = { defaultId: first.id, bankTransfers: [{ ...second, bank: 'Updated' }, first] };
+  await request('/api/settings', 'PUT', { ...settings, paymentMethods: updated });
+  assert.deepEqual((await request('/api/settings')).settings.paymentMethods, updated);
   const override = await invoice(c.id, [line()], { paymentMethodId: first.id });
   assert.deepEqual(override.paymentMethod, { type: 'bankTransfer', ...first });
   const path = '/api/invoices/' + override.id;

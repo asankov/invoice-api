@@ -102,6 +102,18 @@ class DatabaseSchemaTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("INSERT INTO settings (id, company_name_bg, company_name_en) VALUES (1, 'Дубликат', 'Duplicate')")
 
+    def test_payment_methods_allow_only_one_default_and_require_complete_snapshots(self):
+        self.db.execute("INSERT INTO settings (id, company_name_en) VALUES (1, 'Example')")
+        insert = """INSERT INTO payment_methods (id, position, bank, iban, bic, is_default)
+                    VALUES (?, ?, 'Bank', 'BG12', 'TEST', 1)"""
+        self.db.execute(insert, ('first', 0))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(insert, ('second', 1))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("UPDATE invoices SET payment_method_id = 'first'")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("UPDATE invoices SET payment_method_id = 'cash', payment_bank = 'Bank'")
+
     def test_customer_requires_english_name(self):
         for column in ('name_en',):
             for invalid in (None, '', '   '):

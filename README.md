@@ -137,7 +137,10 @@ is deferred and returns HTTP 501.
 The initial schema contains `customers`, `invoices`, `invoice_items`, `payments`,
 and a singleton `settings` table (`id = 1`). Migration `0002` adds an invoice-number
 sequence, invoice revisions, and line-item tax rates. Migration `0003` adds the
-product catalog and currency/source-ID fields on invoice snapshots. The dashboard aggregates
+product catalog and currency/source-ID fields on invoice snapshots. Migration `0005`
+stores one bank account per row in `payment_methods`. A partial unique index allows
+one default account. Cash is the fallback. Separate invoice columns preserve the
+selected bank details even when the account changes or is removed. The dashboard aggregates
 these tables rather than storing a separate copy of its totals. This assumes one company
 per database. Settings are created during company setup; no example data is seeded.
 
