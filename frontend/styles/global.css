@@ -20,12 +20,14 @@ body {
 }
 button,
 input,
+textarea,
 select {
   font: inherit;
 }
 button,
 a,
 input,
+textarea,
 select {
   -webkit-tap-highlight-color: transparent;
 }
@@ -352,6 +354,7 @@ h2 {
   margin-bottom: 17px;
 }
 .field input,
+.field textarea,
 .field select {
   display: block;
   width: 100%;
@@ -363,7 +366,11 @@ h2 {
   background: #fff;
   color: #222;
 }
+.field textarea {
+  resize: vertical;
+}
 .field input:focus,
+.field textarea:focus,
 .field select:focus {
   outline: 1px solid #222;
   border-color: #222;
@@ -530,13 +537,21 @@ h2 {
   margin-bottom: 20px;
   font-size: 16px;
 }
-.detail-customer {
+.address {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.detail-parties {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 16px;
+  overflow-wrap: anywhere;
   padding: 16px 0;
   border-top: 1px solid var(--line);
   line-height: 1.7;
   font-size: 16px;
 }
-.detail-customer small {
+.detail-party small {
   display: block;
   color: #888;
 }

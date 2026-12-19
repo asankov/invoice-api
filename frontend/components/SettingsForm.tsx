@@ -4,6 +4,7 @@ import { MAX_INVOICE_NUMBER } from '../../src/types';
 import { api } from '../lib/api';
 import { errorMessage } from '../lib/format';
 import type { Settings, SettingsInput } from '../lib/types';
+import AddressFields, { readAddress } from './AddressFields';
 import Field from './Field';
 import LanguageSwitch, { type Language } from './LanguageSwitch';
 
@@ -28,10 +29,7 @@ export default function SettingsForm({
     const body: SettingsInput = {
       ...(nextInvoiceNumber !== settings?.nextInvoiceNumber && { nextInvoiceNumber }),
       companyName: { en: value('company-name-en'), bg: value('company-name-bg') },
-      companyAddress: {
-        en: value('company-address-en') || null,
-        bg: value('company-address-bg') || null,
-      },
+      companyAddress: readAddress(fields, 'company-'),
       companyNumber: value('company-number') || null,
       currency: value('currency').toUpperCase(),
     };
@@ -76,21 +74,7 @@ export default function SettingsForm({
               lang="bg"
               defaultValue={settings?.companyName.bg ?? ''}
             />
-            <Field
-              label="Company address · English"
-              hidden={language !== 'en'}
-              name="company-address-en"
-              required={false}
-              defaultValue={settings?.companyAddress?.en ?? ''}
-            />
-            <Field
-              label="Company address · Bulgarian"
-              hidden={language !== 'bg'}
-              name="company-address-bg"
-              lang="bg"
-              required={false}
-              defaultValue={settings?.companyAddress?.bg ?? ''}
-            />
+            <AddressFields language={language} company address={settings?.companyAddress} />
             <Field
               label="Company / registration number"
               name="company-number"

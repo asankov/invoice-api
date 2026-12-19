@@ -164,6 +164,19 @@ test('draft totals, tax rounding, atomic item replacement and missing resources'
   assert.equal((await request('/api/invoices?limit=1')).total, 1);
 });
 
+test('issuing preserves multiline addresses for both parties', async () => {
+  await reset();
+  const companyAddress = { en: 'Office\n  Floor 2\n\nSofia', bg: 'Офис\nСофия' };
+  const address = { en: '  Suite 1\nMain Street', bg: 'Етаж 1\n\nВарна' };
+  await request('/api/settings', 'PUT', { ...settings, companyAddress });
+  const c = await customer();
+  await request(`/api/customers/${c.id}`, 'PATCH', { address });
+  const draft = await invoice(c.id);
+  const issued = await request(`/api/invoices/${draft.id}/issue`, 'POST');
+  assert.deepEqual(issued.invoice.company.address, companyAddress);
+  assert.deepEqual(issued.invoice.customer.address, address);
+});
+
 test('draft creation allocates numbers and issuing freezes snapshots and locks edits', async () => {
   await reset();
   await request('/api/settings', 'PUT', settings);

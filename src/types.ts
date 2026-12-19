@@ -19,7 +19,11 @@ const OptionalBulgarian = z
   .transform((value) => value || null)
   .nullish();
 export const BilingualText = z.object({ bg: OptionalBulgarian, en: Text });
-export const BilingualAddress = z.object({ bg: OptionalBulgarian, en: Text.nullish() });
+const AddressText = z.string().max(2000);
+export const BilingualAddress = z.object({
+  bg: AddressText.transform((value) => (value.trim() ? value : null)).nullish(),
+  en: AddressText.refine((value) => value.trim().length > 0).nullish(),
+});
 export const ProductCurrency = z.enum(['USD', 'EUR']);
 export const ProductInput = z.object({
   name: BilingualText,
