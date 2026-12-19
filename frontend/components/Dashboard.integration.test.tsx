@@ -3,11 +3,13 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readFile, readdir } from 'node:fs/promises';
+import { signedIn } from '../../tests/login.mjs';
 import { Miniflare, Log, LogLevel } from 'miniflare';
 import { buildWorker } from '../../scripts/worker-bundle.mjs';
 import Dashboard from './Dashboard';
 
 let worker: Miniflare;
+let dispatch: Awaited<ReturnType<typeof signedIn>>;
 beforeAll(async () => {
   worker = new Miniflare({
     workers: [
@@ -15,7 +17,6 @@ beforeAll(async () => {
         config: {
           name: 'dashboard-test',
           compatibilityDate: '2026-11-04',
-          access: { dev: { aud: 'dashboard-test', identity: { email: 'test@example.invalid' } } },
           manifest: {
             mainModule: 'index.js',
             modules: { 'index.js': { type: 'esm', contents: await buildWorker() } },
@@ -37,8 +38,9 @@ beforeAll(async () => {
         .map((sql) => db.prepare(sql)),
     );
   }
+  dispatch = await signedIn(worker, db);
   vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) =>
-    worker.dispatchFetch(new URL(String(input), 'http://localhost'), init),
+    dispatch(new URL(String(input), 'http://localhost'), init),
   );
 });
 afterAll(async () => {
@@ -72,12 +74,12 @@ it('persists English-only company setup, an inline customer, and a rounded draft
   await userEvent.click(screen.getByRole('button', { name: 'Create invoice' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(screen.getByText('1 of 1 invoice')).toBeTruthy();
-  const response = await worker.dispatchFetch('http://localhost/api/invoices');
+  const response = await dispatch('http://localhost/api/invoices');
   const { invoices } = await response.json();
   expect(invoices).toHaveLength(1);
   expect(invoices[0].total).toBe(1.01);
   expect(invoices[0].items[0].description).toEqual({ en: 'Design services', bg: null });
-  const customers = await (await worker.dispatchFetch('http://localhost/api/customers')).json();
+  const customers = await (await dispatch('http://localhost/api/customers')).json();
   expect(customers.customers[0].name).toEqual({ en: 'Customer', bg: null });
   view.unmount();
   render(<Dashboard />);

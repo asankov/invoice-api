@@ -24,6 +24,9 @@ async function request<T>(path: string, body?: object, method = body ? 'POST' : 
       ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
       : {}),
   });
+  if (response.status === 401) {
+    window.location.assign('/login');
+  }
   const data = await response.json();
   if (!response.ok || data.success === false) {
     throw new ApiError(

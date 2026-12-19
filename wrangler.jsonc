@@ -11,17 +11,12 @@
 		"enabled": true
 	},
 	"upload_source_maps": true,
+	// Set to the audience tag of the path-specific Access application.
+	"vars": { "CLOUDFLARE_ACCESS_AUD": "" },
 	"no_bundle": true,
 	"build": {
 		"command": "npm run build:ui && node scripts/build-worker.mjs",
 		"watch_dir": ["src", "frontend", "scripts", "astro.config.mjs"]
-	},
-	// Local development only. Production must authenticate through Cloudflare Access.
-	"access": {
-		"dev": {
-			"aud": "invoice-api-local",
-			"identity": { "email": "developer@example.invalid" }
-		}
 	},
 	/**
 	 * Smart Placement

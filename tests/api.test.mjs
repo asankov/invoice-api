@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
 import { readFile, readdir } from 'node:fs/promises';
 import { buildWorker } from '../scripts/worker-bundle.mjs';
+import { signedIn } from './login.mjs';
 import { Miniflare, Log, LogLevel } from 'miniflare';
 
-let mf, db;
+let mf, db, dispatch;
 const text = { bg: 'Консултация', en: 'Consulting' };
 const settings = { companyName: { bg: 'Примерна фирма', en: 'Example Company' }, currency: 'EUR' };
 const line = (unitPrice = 10, quantity = 1, taxRate = 0) => ({
@@ -14,7 +15,7 @@ const line = (unitPrice = 10, quantity = 1, taxRate = 0) => ({
   taxRate,
 });
 async function request(path, method = 'GET', body, expected = 200) {
-  const response = await mf.dispatchFetch(`http://localhost${path}`, {
+  const response = await dispatch(`http://localhost${path}`, {
     method,
     ...(body === undefined
       ? {}
@@ -47,7 +48,6 @@ before(async () => {
         config: {
           name: 'api-test',
           compatibilityDate: '2026-11-04',
-          access: { dev: { aud: 'invoice-api-test', identity: { email: 'test@example.invalid' } } },
           manifest: {
             mainModule: 'index.js',
             modules: { 'index.js': { type: 'esm', contents: script } },
@@ -70,6 +70,7 @@ before(async () => {
         .map((sql) => db.prepare(sql)),
     );
   }
+  dispatch = await signedIn(mf, db);
 });
 after(async () => {
   if (mf) await mf.dispose();
@@ -261,15 +262,13 @@ test('concurrent issue, edit, and payment requests cannot corrupt invoice state'
   const c = await customer(),
     i = await invoice(c.id, [line(100)]);
   const issues = await Promise.all(
-    [1, 2].map(() =>
-      mf.dispatchFetch(`http://localhost/api/invoices/${i.id}/issue`, { method: 'POST' }),
-    ),
+    [1, 2].map(() => dispatch(`http://localhost/api/invoices/${i.id}/issue`, { method: 'POST' })),
   );
   assert.deepEqual(issues.map((r) => r.status).sort(), [200, 409]);
   await Promise.all(issues.map((r) => r.text()));
   const payments = await Promise.all(
     [1, 2].map(() =>
-      mf.dispatchFetch(`http://localhost/api/invoices/${i.id}/payments`, {
+      dispatch(`http://localhost/api/invoices/${i.id}/payments`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ amount: 75 }),
@@ -282,7 +281,7 @@ test('concurrent issue, edit, and payment requests cannot corrupt invoice state'
   const draft = await invoice(c.id);
   const edits = await Promise.all(
     [20, 30].map((unitPrice) =>
-      mf.dispatchFetch(`http://localhost/api/invoices/${draft.id}`, {
+      dispatch(`http://localhost/api/invoices/${draft.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ items: [line(unitPrice)] }),
@@ -348,7 +347,7 @@ test('validation rejects missing English, invalid money, empty patches, and inva
     ['/api/invoices?offset=-1', 'GET'],
   ];
   for (const [path, method, body] of cases) {
-    const response = await mf.dispatchFetch(`http://localhost${path}`, {
+    const response = await dispatch(`http://localhost${path}`, {
       method,
       ...(body === undefined
         ? {}
@@ -360,7 +359,7 @@ test('validation rejects missing English, invalid money, empty patches, and inva
   const i = await invoice(c.id, [line(0)]);
   assert.equal((await request(`/api/invoices/${i.id}/issue`, 'POST')).invoice.status, 'paid');
   for (const amount of [0, -1, 0.001, 0.0000001]) {
-    const response = await mf.dispatchFetch(`http://localhost/api/invoices/${i.id}/payments`, {
+    const response = await dispatch(`http://localhost/api/invoices/${i.id}/payments`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ amount }),

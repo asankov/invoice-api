@@ -53,6 +53,9 @@ export default function Sidebar({
           </a>
         ))}
       </nav>
+      <form method="post" action="/logout">
+        <button className="logout">Sign out</button>
+      </form>
       <div className="sidebar-bottom">
         <span className="tiny-label">LESS ADMIN. MORE FOCUS.</span>
         <p>

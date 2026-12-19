@@ -298,6 +298,7 @@ describe('Astro dashboard island', () => {
   it('filters invoices and uses frozen customer details, stored tax totals, and invoice currency', async () => {
     const issued = invoice({
       status: 'issued',
+      invoiceNumber: '0000000001',
       currency: 'USD',
       total: 1.21,
       tax: 0.2,
@@ -318,7 +319,7 @@ describe('Astro dashboard island', () => {
     expect(overview.textContent).toContain('$0.50');
     await userEvent.click(screen.getByRole('button', { name: 'Issued' }));
     expect(screen.getByText('1 of 2 invoices')).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: 'invoice-1' }));
+    await userEvent.click(screen.getByRole('button', { name: '0000000001' }));
     const dialog = screen.getByRole('dialog');
     expect(dialog.textContent).toContain('Snapshot address');
     expect(dialog.textContent).not.toContain('Current address');

@@ -7,10 +7,10 @@ This is an example project made to be used as a quick start into building OpenAP
 
 ## Get started
 
-1. Sign up for [Cloudflare Workers](https://workers.dev). The free tier is more than enough for most use cases.
+1. Sign up for [Cloudflare Workers](https://workers.dev). Check the [CPU budget](https://developers.cloudflare.com/workers/platform/limits/) for password verification before deployment.
 2. Clone this project and install dependencies with `npm install`
 3. Run `wrangler login` to login to your Cloudflare account in wrangler
-4. Run `npm run db:migrate:remote` and `npm run deploy` to publish the API. See [Infrastructure](infra/README.md) for Terraform configuration and access to remote state.
+4. Follow the [login rollout](#login-and-account-management) to provision users and publish the API. See [Infrastructure](infra/README.md) for Terraform configuration and access to remote state.
 
 ## Infrastructure
 
@@ -30,7 +30,7 @@ approval before applying the saved plan and deploying the application.
 
 ## Development
 
-1. Run `npm run db:migrate:local` in this checkout, then `npm start` to start the local API and UI. Each worktree has its own local database.
+1. Run `npm run db:migrate:local` in this checkout, create an account with `node scripts/create-user.mjs --local you@example.com`, then run `npm start` to start the local API and UI. Each worktree has its own local database.
 2. Open `http://localhost:8787/` for the Ledger invoice UI. Swagger is available at `http://localhost:8787/docs`.
 3. Changes to the Worker or the Astro UI in `frontend/` are picked up by Wrangler; refresh your browser to see them.
 
@@ -64,9 +64,7 @@ Wrangler's custom build runs `astro build` and embeds its generated HTML, CSS,
 and browser bundles through `scripts/worker-bundle.mjs`. The output is stored in
 `.wrangler/frontend/`, and the executable Worker in `.wrangler/build/worker.js`.
 Development watches the frontend, Worker, configuration, and build scripts.
-Every generated asset is served by the authenticated Hono Worker. This preserves
-the Cloudflare Access guard despite the Static Assets router's `ctx.access`
-limitation.
+Every generated asset is served by the Worker behind the same session check as the API.
 
 `npm run check:ui` checks Astro and frontend TypeScript. `npm run test:ui` runs
 Vitest and React Testing Library against the rendered dashboard, including forms
@@ -293,35 +291,54 @@ Example invoice creation (`POST /api/invoices`):
 }
 ```
 
-## Login and Cloudflare Access
+## Login and account management
 
-Every Worker route requires Cloudflare Access authentication, including `/docs`,
-`/openapi.json`, every API method, and unknown paths. Requests without the runtime's
-trusted Access context receive HTTP 403 before any handler or D1 query runs.
-A caller-supplied JWT header, user email header, or cookie alone cannot bypass this
-check. Cloudflare provides the hosted login page and session handling; this app
-stores no passwords or login sessions.
+Every account has full access to the same Ledger workspace. There is no public
+signup. The default login uses email and password. **Log in with Cloudflare**
+opens `/login/cloudflare`. Both methods require a provisioned D1 user and issue
+the same Ledger session. Access must supply a verified email matching the account.
+Ledger sign-out ends the Ledger session only. A still-active Cloudflare session
+can sign in again when the user chooses the Cloudflare option.
 
-Production setup (required before deploying the protected Worker):
+1. Apply `npm run db:migrate:remote` before deploying the Worker.
+2. In a private terminal, run `node scripts/create-user.mjs --remote you@example.com`
+   for each authorized email. Use `--local` for development. Store the generated
+   password immediately in a password manager and share it securely with its owner.
+   The command refuses duplicate addresses. Avoid recorded terminals and CI logs.
+3. In Zero Trust → Access → Applications, create a [self-hosted application for a specific path](https://developers.cloudflare.com/workers/configuration/cloudflare-access/#protect-a-specific-hostname-custom-domain-or-path)
+   covering `invoices.asankov.dev/login/cloudflare`. Add the same path for each
+   additional hostname where Cloudflare sign-in should work. Restrict its Allow
+   policy to trusted identity providers and authorized users with verified emails.
+4. Copy that application's Audience (AUD) tag into `CLOUDFLARE_ACCESS_AUD` in
+   `wrangler.jsonc`, run `npm run cf-typegen`, then deploy with `npm run deploy`.
+   An empty setting, missing runtime Access context or mismatched audience denies
+   Cloudflare login. Email login works independently.
+5. After verifying the new Worker, remove the old whole-Worker Access requirement.
+   Keep the path-specific application. Check in a fresh browser that `/login`
+   loads without a Cloudflare challenge, both login options work, and signed-out
+   API calls return 401. Restore whole-Worker protection before rolling back.
+   Check Worker CPU usage during password login against the plan's
+   [CPU allowance](https://developers.cloudflare.com/workers/platform/limits/).
 
-1. Enable Cloudflare Zero Trust/Access for the deployment account in the dashboard.
-2. Go to **Workers & Pages → api → Access → Protect this Worker behind Access**.
-3. Choose **All traffic**, covering production and previews across every associated
-   hostname and route. Protect the entire Worker rather than only `/docs` or one
-   hostname, so direct API requests and alternate URLs also require login.
-4. Configure an allow policy for the intended users (Cloudflare account members or
-   explicitly allowed emails), then apply Access. Do not add public path overrides
-   or bypass policies. Review existing hostname/path applications too, since those
-   can take precedence over Worker-level Access.
-5. Verify an unsigned browser request opens Cloudflare's login page and that
-   signing in as an allowed user reaches `/docs`. Check `/api/settings` and a
-   preview URL while signed out as well.
+For local Cloudflare login tests, set `CLOUDFLARE_ACCESS_AUD` in `.dev.vars`
+to `ledger-local` and add a local simulation to `wrangler.jsonc` using
+`"access": { "dev": { "aud": "ledger-local", "identity": { "email": "you@example.com" } } }`.
+Use the same address as the local D1 account. Never use simulated identities on
+a shared development server.
 
-This is Cloudflare account configuration, not a deployable Wrangler setting.
-`access.dev` in `wrangler.jsonc` only simulates an authenticated developer during
-local development; it does not enable production Access or bypass production
-checks. Remove that local block to test anonymous requests. Integration tests use
-separate authenticated and anonymous Workers and verify both access decisions.
+To revoke access, delete the account in D1, for example
+`DELETE FROM users WHERE email = 'you@example.com';`. This also deletes its sessions.
+To reset a password, verify the owner's identity, revoke access and recreate the
+account. Invoice data remains shared.
 
-Cloudflare setup instructions:
-https://developers.cloudflare.com/workers/configuration/cloudflare-access/
+The Worker uses [PBKDF2-HMAC-SHA-256](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+with 600,000 iterations and a random 128-bit salt per password. Sessions expire
+after eight hours. D1 stores only SHA-256 digests of the random session tokens.
+Login allows 10 attempts per address and 50 per IP in a 15-minute window,
+including successful attempts.
+
+API clients can POST JSON with `email` and `password` to `/login`. On success,
+retain the cookie from the 204 response and send it with subsequent requests.
+Send an `Origin` header matching the Worker origin on login, all API writes and
+`POST /logout`. The latter revokes the current session and redirects to `/login`.
+Use HTTPS outside local development.

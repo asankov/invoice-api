@@ -933,3 +933,25 @@ h2 {
 .language-switch button:hover {
   color: #222;
 }
+.logout {
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  padding: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.logout:hover {
+  color: #191919;
+  text-decoration: underline;
+}
+@media (max-width: 700px) {
+  .sidebar {
+    flex-wrap: wrap;
+  }
+  .sidebar nav {
+    order: 1;
+    width: 100%;
+    justify-content: space-between;
+  }
+}

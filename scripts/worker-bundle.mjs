@@ -2,8 +2,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { build } from 'esbuild';
 
-// Keep generated Astro HTML and browser bundles behind the Worker's Access guard.
-// The Static Assets router does not forward ctx.access to the user Worker.
+// Keep generated Astro HTML and browser bundles behind the Worker's session guard.
 export async function frontendAssets(directory = '.wrangler/frontend') {
   const assets = {};
   const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript' };

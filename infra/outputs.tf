@@ -19,6 +19,6 @@ output "state_bucket_name" {
 }
 
 output "app_url" {
-  description = "Production app URL, protected by the Worker's Cloudflare Access policy."
+  description = "Production app URL, protected by Ledger authentication."
   value       = "https://${cloudflare_workers_custom_domain.invoices.hostname}/"
 }

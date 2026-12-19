@@ -21,8 +21,7 @@ This uses Cloudflare's beta `cloudflare_worker` resource, which supports
 [managing the Worker independently of Wrangler deployments](https://developers.cloudflare.com/workers/platform/infrastructure-as-code/).
 
 Cloudflare creates the custom domain's DNS record and HTTPS certificate. The
-existing Worker-level Access policy covers this hostname when set to **All
-traffic**. The domain's `asankov.dev` zone must be active in the Worker account.
+Worker checks Ledger sessions on every hostname. The domain's `asankov.dev` zone must be active in the Worker account.
 The parent zone and its other DNS records remain managed outside this project.
 
 There are no separately managed DNS records, zone routes, KV namespaces,

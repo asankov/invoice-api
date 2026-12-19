@@ -1,5 +1,6 @@
 import { fromHono } from 'chanfana';
 import { Hono } from 'hono';
+import { auth } from './auth';
 import { uiAssets } from './ui';
 import { HTTPException } from 'hono/http-exception';
 import { GetCustomers } from './endpoints/GetCustomers';
@@ -23,19 +24,8 @@ import { CreateProduct } from './endpoints/CreateProduct';
 import { EditProduct } from './endpoints/EditProduct';
 import { DeleteProduct } from './endpoints/DeleteProduct';
 
-// Start a Hono app
 const app = new Hono<{ Bindings: Env }>();
-
-// Trust the runtime's Access context, never a caller-supplied header or cookie.
-// Register before every route, including Swagger, OpenAPI, and fallback pages.
-app.use('*', async (c, next) => {
-  if (!(c.executionCtx as ExecutionContext).access) {
-    return c.json({ error: 'Cloudflare Access login required' }, 403, {
-      'Cache-Control': 'no-store',
-    });
-  }
-  await next();
-});
+app.route('/', auth);
 
 app.onError((error, c) => {
   if (error instanceof HTTPException) {
@@ -45,7 +35,7 @@ app.onError((error, c) => {
   return c.json({ error: 'Internal server error' }, 500);
 });
 
-// Every asset route is registered after the global Access guard.
+// Every asset route is registered after the session guard.
 for (const [path, asset] of Object.entries(uiAssets)) {
   app.get(
     path,
