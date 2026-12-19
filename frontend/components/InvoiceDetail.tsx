@@ -95,6 +95,7 @@ export default function InvoiceDetail({
             <>
               <strong>Bank transfer</strong>
               <div>Bank: {method.bank}</div>
+              {method.bankBg && <div lang="bg">{method.bankBg}</div>}
               <div>IBAN: {method.iban}</div>
               <div>BIC/SWIFT: {method.bic}</div>
             </>

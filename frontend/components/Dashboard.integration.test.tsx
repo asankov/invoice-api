@@ -56,13 +56,15 @@ it('persists English-only company setup, an inline customer, and a rounded draft
   });
   await userEvent.click(screen.getByRole('button', { name: 'Add bank transfer' }));
   for (const [label, value] of Object.entries({
+    'Private nickname · optional': 'Operating account',
+    'Bank · Bulgarian · optional': 'Тестова банка',
     Bank: 'Test Bank',
     IBAN: 'BG1234',
     'BIC/SWIFT': 'TESTBIC',
   })) {
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
   }
-  const transfer = 'Bank transfer · Test Bank · BG1234';
+  const transfer = 'Bank transfer · Operating account · BG1234';
   await userEvent.selectOptions(screen.getByLabelText('Default payment method'), transfer);
   await userEvent.click(screen.getByRole('button', { name: 'Save company settings' }));
   await screen.findByRole('button', { name: 'Save changes' });
@@ -105,6 +107,9 @@ it('persists English-only company setup, an inline customer, and a rounded draft
   for (const text of ['Bank transfer', 'Bank: Test Bank', 'IBAN: BG1234', 'BIC/SWIFT: TESTBIC']) {
     expect(screen.getByText(text)).toBeTruthy();
   }
+  expect(screen.getByText('Тестова банка')).toBeTruthy();
+  expect(screen.queryByText(/Operating account/)).toBeNull();
+  expect(invoices[0].paymentMethod).not.toHaveProperty('nickname');
   const print = vi.spyOn(window, 'print').mockImplementation(() => {});
   await userEvent.click(screen.getByRole('button', { name: 'Print invoice' }));
   expect(print).toHaveBeenCalledOnce();
@@ -176,4 +181,11 @@ it('edits a customer and draft, then locks the issued invoice', async () => {
   expect(detail.getByText('€120.00', { selector: 'strong' })).toBeTruthy();
   expect(detail.queryByRole('button', { name: 'Edit draft' })).toBeNull();
   expect(detail.queryByRole('button', { name: 'Issue invoice' })).toBeNull();
+  await click('Delete invoice');
+  await click('Cancel');
+  await click('Delete invoice');
+  await click('Confirm deletion');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(screen.queryByText(number)).toBeNull();
+  expect((await api.invoices()).some((i) => i.id === draft.id)).toBe(false);
 });

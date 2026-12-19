@@ -91,6 +91,7 @@ export const InvoiceProductInput = z.union([
 ]);
 const BankTransfer = z.object({
   id: z.uuid(),
+  bankBg: z.string().trim().max(200).optional(),
   bank: z.string().trim().min(1).max(200),
   iban: z.string().trim().min(1).max(64),
   bic: z.string().trim().min(1).max(20),
@@ -98,7 +99,9 @@ const BankTransfer = z.object({
 const PaymentMethodId = z.union([z.literal('cash'), BankTransfer.shape.id]);
 export const PaymentMethods = z
   .object({
-    bankTransfers: z.array(BankTransfer),
+    bankTransfers: z.array(
+      BankTransfer.extend({ nickname: z.string().trim().max(200).optional() }),
+    ),
     defaultId: PaymentMethodId,
   })
   .refine(({ bankTransfers, defaultId }) => {

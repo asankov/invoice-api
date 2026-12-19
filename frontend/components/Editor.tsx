@@ -16,6 +16,7 @@ type Props = {
   settings: Settings | null;
   onClose: () => void;
   onCustomer: (customer: Customer) => void;
+  onDelete: (id: string) => void;
   onInvoice: (invoice: Invoice) => void;
 };
 export default function Editor({
@@ -24,12 +25,13 @@ export default function Editor({
   settings,
   onClose,
   onCustomer,
+  onDelete,
   onInvoice,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const invoice = typeof initial === 'object' && 'status' in initial ? initial : undefined;
   const customer = typeof initial === 'object' && 'name' in initial ? initial : undefined;
-  const [mode, setMode] = useState<'customer' | 'invoice' | 'detail' | 'issue'>(
+  const [mode, setMode] = useState<'customer' | 'invoice' | 'detail' | 'issue' | 'delete'>(
     invoice ? 'detail' : customer || initial === 'customer' ? 'customer' : 'invoice',
   );
   const [language, setLanguage] = useState<Language>('en');
@@ -46,6 +48,7 @@ export default function Editor({
                     method?.type === 'bankTransfer' &&
                     bank.id === method.id &&
                     bank.bank === method.bank &&
+                    bank.bankBg === method.bankBg &&
                     bank.iban === method.iban &&
                     bank.bic === method.bic,
                 )?.id ?? ''),
@@ -63,7 +66,8 @@ export default function Editor({
   const [returnToInvoice, setReturnToInvoice] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const detail = mode === 'detail' || mode === 'issue';
+  const confirming = mode === 'issue' || mode === 'delete';
+  const detail = mode === 'detail' || confirming;
   const editing = mode === 'invoice' ? invoice : customer;
   const title = detail
     ? invoice?.id
@@ -89,14 +93,19 @@ export default function Editor({
       onClose();
     }
   }
-  async function issue() {
-    if (!invoice || invoice.status !== 'draft' || saving) {
+  async function confirmAction() {
+    if (!invoice || !confirming || saving) {
       return;
     }
     setSaving(true);
     setError('');
     try {
-      onInvoice(await api.issueInvoice(invoice.id));
+      if (mode === 'delete') {
+        await api.deleteInvoice(invoice.id);
+        onDelete(invoice.id);
+      } else {
+        onInvoice(await api.issueInvoice(invoice.id));
+      }
       onClose();
     } catch (error) {
       setError(errorMessage(error));
@@ -231,6 +240,11 @@ export default function Editor({
             />
           )}
         </fieldset>
+        {mode === 'delete' && (
+          <p role="status">
+            Permanently delete invoice {invoice?.invoiceNumber || invoice?.id} and its line items?
+          </p>
+        )}
         {mode === 'issue' && (
           <p role="status">Once issued, this invoice can no longer be edited.</p>
         )}
@@ -240,7 +254,7 @@ export default function Editor({
           </p>
         )}
         <div className="dialog-footer">
-          {mode === 'issue' ? (
+          {confirming ? (
             <>
               <button
                 type="button"
@@ -253,8 +267,19 @@ export default function Editor({
               >
                 Cancel
               </button>
-              <button type="button" className="button primary" disabled={saving} onClick={issue}>
-                {saving ? 'Issuing…' : 'Confirm issue'}
+              <button
+                type="button"
+                className="button primary"
+                disabled={saving}
+                onClick={confirmAction}
+              >
+                {mode === 'delete'
+                  ? saving
+                    ? 'Deleting…'
+                    : 'Confirm deletion'
+                  : saving
+                    ? 'Issuing…'
+                    : 'Confirm issue'}
               </button>
             </>
           ) : (
@@ -267,6 +292,11 @@ export default function Editor({
                   <button className="button" type="button" onClick={() => window.print()}>
                     Print invoice
                   </button>
+                  {invoice?.paidTotal === 0 && (
+                    <button className="button" type="button" onClick={() => setMode('delete')}>
+                      Delete invoice
+                    </button>
+                  )}
                   {invoice?.status === 'draft' && (
                     <>
                       <button type="button" className="button" onClick={() => setMode('invoice')}>

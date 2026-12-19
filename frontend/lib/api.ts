@@ -24,8 +24,8 @@ async function request<T>(path: string, body?: object, method = body ? 'POST' : 
       ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
       : {}),
   });
-  const data = await response.json();
-  if (!response.ok || data.success === false) {
+  const data = response.status === 204 ? undefined : await response.json();
+  if (!response.ok || data?.success === false) {
     throw new ApiError(
       data.error ||
         data.errors?.map((error: { message: string }) => error.message).join(', ') ||
@@ -71,6 +71,8 @@ export const api = {
   editCustomer: async (id: string, body: CustomerInput) =>
     (await request<{ customer: Customer }>(`customers/${encodeURIComponent(id)}`, body, 'PATCH'))
       .customer,
+  deleteInvoice: (id: string) =>
+    request<void>(`invoices/${encodeURIComponent(id)}`, undefined, 'DELETE'),
   issueInvoice: async (id: string) =>
     (
       await request<{ invoice: Invoice }>(

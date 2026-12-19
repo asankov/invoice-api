@@ -259,6 +259,7 @@ test('payments persist, reject draft and excess amounts, and mark invoices paid'
   assert.equal(partial.payment.amount, 25);
   assert.equal(partial.payment.reference, 'Bank transfer');
   let stored = (await request(`/api/invoices/${i.id}`)).invoice;
+  await request(`/api/invoices/${i.id}`, 'DELETE', undefined, 409);
   assert.equal(stored.status, 'issued');
   assert.equal(stored.paidTotal, 25);
   assert.equal(stored.outstandingTotal, 75);
