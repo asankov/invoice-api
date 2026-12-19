@@ -40,6 +40,8 @@ export interface PaymentMethodRow {
   id: string;
   settings_id: number;
   position: number;
+  nickname: string | null;
+  bank_bg: string | null;
   bank: string;
   iban: string;
   bic: string;
@@ -52,6 +54,7 @@ export interface InvoiceRow extends Timestamps {
   id: string;
   customer_id: string;
   payment_method_id: string | null;
+  payment_bank_bg: string | null;
   payment_bank: string | null;
   payment_iban: string | null;
   payment_bic: string | null;

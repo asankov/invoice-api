@@ -19,9 +19,9 @@ export function MethodSelect({
       <select value={value} onChange={(event) => onChange(event.currentTarget.value)}>
         {!value && <option value="">Keep existing payment details</option>}
         <option value="cash">Cash</option>
-        {bankTransfers.map(({ id, bank, iban }, index) => (
+        {bankTransfers.map(({ id, nickname, bank, iban }, index) => (
           <option key={id} value={id}>
-            Bank transfer · {bank || `Account ${index + 1}`}
+            Bank transfer · {nickname?.trim() || bank || `Account ${index + 1}`}
             {iban && ` · ${iban}`}
           </option>
         ))}
@@ -51,7 +51,7 @@ export function PaymentMethods({
         onChange={(id) => onChange({ ...methods, defaultId: id })}
       />
       {bankTransfers.map((account, index) => {
-        function update(field: 'bank' | 'iban' | 'bic', value: string) {
+        function update(field: 'nickname' | 'bankBg' | 'bank' | 'iban' | 'bic', value: string) {
           onChange({
             ...methods,
             bankTransfers: bankTransfers.map((item) =>
@@ -76,12 +76,27 @@ export function PaymentMethods({
                 Remove
               </button>
             </div>
+            <Field
+              label="Private nickname"
+              required={false}
+              maxLength={200}
+              value={account.nickname ?? ''}
+              onChange={(event) => update('nickname', event.currentTarget.value)}
+            />
             <div className="field-grid">
               <Field
                 label="Bank"
                 maxLength={200}
                 value={account.bank}
                 onChange={(event) => update('bank', event.currentTarget.value)}
+              />
+              <Field
+                label="Bank · Bulgarian"
+                lang="bg"
+                required={false}
+                maxLength={200}
+                value={account.bankBg ?? ''}
+                onChange={(event) => update('bankBg', event.currentTarget.value)}
               />
               <Field
                 label="BIC/SWIFT"
