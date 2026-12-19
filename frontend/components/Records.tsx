@@ -107,9 +107,8 @@ export default function Records({ page, invoices, customers, onCreate, onInvoice
                 <tr key={invoice.id}>
                   <td>
                     <button className="text-button" onClick={() => onInvoice(invoice)}>
-                      {invoice.id}
+                      {invoice.invoiceNumber || 'Draft invoice'}
                     </button>
-                    <small>{invoice.invoiceNumber || 'Draft invoice'}</small>
                   </td>
                   <td>
                     <span className="avatar" aria-hidden="true">
