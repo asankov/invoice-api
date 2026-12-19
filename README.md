@@ -34,7 +34,7 @@ infrastructure changes before the application deploys.
 3. Changes to the Worker or the Astro UI in `frontend/` are picked up by Wrangler; refresh your browser to see them.
 
 The UI lists invoices with search and status filters, shows invoice details, and
-provides forms for creating draft invoices and adding customers. Invoice totals
+provides forms for creating and editing draft invoices and customers. Invoice totals
 are calculated from line items. Names and item descriptions support English and
 Bulgarian, with an EN/BG flag switch showing one language at a time and preserving
 entries between switches. English names and descriptions are required; all Bulgarian translations
@@ -47,9 +47,11 @@ and registration number, a three-letter currency code, and the next invoice numb
 `PUT /api/settings`; company setup is required before creating invoices. You can
 return to Settings to edit these details later.
 
-The frontend currently covers customer creation, custom-line draft invoices, invoice
-viewing, and company settings. Product catalog management, invoice issuing, payment
-entry, and editing records remain API-only. Search and customer selection load all
+Select a customer name to edit their details. Open a draft invoice and choose
+**Edit draft** to change its customer, payment method, or line items. Choose
+**Issue invoice** and confirm to lock the invoice. Issued and paid invoices
+remain available to view and print. Product catalog management and payment
+entry remain API-only. Search and customer selection load all
 API pages. Invoice amounts use their stored currency and customer snapshots;
 summary totals exclude drafts and account for partial payments by currency.
 

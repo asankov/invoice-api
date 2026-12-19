@@ -123,7 +123,7 @@ export default function Dashboard() {
                   page={page}
                   invoices={workspace.invoices}
                   customers={workspace.customers}
-                  onInvoice={setEditor}
+                  onOpen={setEditor}
                 />
               </>
             )}
@@ -138,26 +138,49 @@ export default function Dashboard() {
           onClose={() => setEditor(null)}
           onCustomer={(customer) => {
             setWorkspace(
-              (current) => current && { ...current, customers: [...current.customers, customer] },
+              (current) =>
+                current && {
+                  ...current,
+                  customers:
+                    typeof editor === 'object' && 'name' in editor
+                      ? current.customers.map((c) => (c.id === customer.id ? customer : c))
+                      : [...current.customers, customer],
+                },
             );
-            setToast('Customer added.');
+            setToast(
+              typeof editor === 'object' && 'name' in editor
+                ? 'Customer updated.'
+                : 'Customer added.',
+            );
           }}
           onInvoice={(invoice) => {
             setWorkspace(
               (current) =>
                 current && {
                   ...current,
-                  invoices: [invoice, ...current.invoices],
+                  invoices:
+                    editor === 'invoice'
+                      ? [invoice, ...current.invoices]
+                      : current.invoices.map((i) => (i.id === invoice.id ? invoice : i)),
                   settings:
                     current.settings && invoice.invoiceNumber
                       ? {
                           ...current.settings,
-                          nextInvoiceNumber: Number(invoice.invoiceNumber) + 1,
+                          nextInvoiceNumber: Math.max(
+                            current.settings.nextInvoiceNumber,
+                            Number(invoice.invoiceNumber) + 1,
+                          ),
                         }
                       : current.settings,
                 },
             );
-            setToast('Draft invoice created.');
+            setToast(
+              editor === 'invoice'
+                ? 'Draft invoice created.'
+                : invoice.status === 'draft'
+                  ? 'Draft invoice updated.'
+                  : 'Invoice issued.',
+            );
           }}
         />
       )}

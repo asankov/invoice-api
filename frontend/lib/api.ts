@@ -68,6 +68,40 @@ export const api = {
     (await request<{ settings: Settings }>('settings', body, 'PUT')).settings,
   createCustomer: async (body: CustomerInput) =>
     (await request<{ customer: Customer }>('customers', body)).customer,
+  editCustomer: async (id: string, body: CustomerInput) =>
+    (await request<{ customer: Customer }>(`customers/${encodeURIComponent(id)}`, body, 'PATCH'))
+      .customer,
+  issueInvoice: async (id: string) =>
+    (
+      await request<{ invoice: Invoice }>(
+        `invoices/${encodeURIComponent(id)}/issue`,
+        undefined,
+        'POST',
+      )
+    ).invoice,
+  editInvoice: async (
+    id: string,
+    { customerId, paymentMethodId, items }: Partial<InvoiceDraft>,
+  ) => {
+    const products = items?.map(({ productId, description, unitPrice, quantity, taxRate }) => ({
+      productId,
+      name: description,
+      price: unitPrice,
+      quantity,
+      taxRate,
+    }));
+    return (
+      await request<{ invoice: Invoice }>(
+        `invoices/${encodeURIComponent(id)}`,
+        {
+          customerId,
+          paymentMethodId,
+          products,
+        },
+        'PATCH',
+      )
+    ).invoice;
+  },
   createInvoice: async (body: InvoiceDraft) =>
     (await request<{ invoice: Invoice }>('invoices', body)).invoice,
 };

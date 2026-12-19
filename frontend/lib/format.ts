@@ -23,7 +23,9 @@ export function totalFor(items: InvoiceDraft['items']) {
       }
       const quantity = BigInt(Math.round(item.quantity * 1_000_000));
       const price = BigInt(Math.round(item.unitPrice * 100));
-      return sum + Number((quantity * price + 500_000n) / 1_000_000n);
+      const subtotal = (quantity * price + 500_000n) / 1_000_000n;
+      const tax = (subtotal * BigInt(Math.round((item.taxRate ?? 0) * 100)) + 5000n) / 10000n;
+      return sum + Number(subtotal + tax);
     }, 0) / 100
   );
 }
