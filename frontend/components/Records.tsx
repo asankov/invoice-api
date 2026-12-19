@@ -1,15 +1,14 @@
 import { useState } from 'react';
-import { customerName, initials, money } from '../lib/format';
+import { customerName, money } from '../lib/format';
 import type { Customer, Invoice } from '../lib/types';
 
 type Props = {
   page: 'invoices' | 'customers';
   invoices: Invoice[];
   customers: Customer[];
-  onCreate: () => void;
   onInvoice: (invoice: Invoice) => void;
 };
-export default function Records({ page, invoices, customers, onCreate, onInvoice }: Props) {
+export default function Records({ page, invoices, customers, onInvoice }: Props) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const invoicesPage = page === 'invoices';
@@ -28,6 +27,9 @@ export default function Records({ page, invoices, customers, onCreate, onInvoice
   );
   const count = invoicesPage ? shownInvoices.length : shownCustomers.length;
   const total = invoicesPage ? invoices.length : customers.length;
+  if (!total) {
+    return <div className="empty-state">No {page} yet.</div>;
+  }
   return (
     <section className="records" aria-label="Records">
       <div className="table-toolbar">
@@ -40,13 +42,7 @@ export default function Records({ page, invoices, customers, onCreate, onInvoice
                 aria-pressed={filter === status}
                 onClick={() => setFilter(status)}
               >
-                {status === 'all' ? (
-                  <>
-                    All invoices <span>{invoices.length}</span>
-                  </>
-                ) : (
-                  status[0]?.toUpperCase() + status.slice(1)
-                )}
+                {status[0]?.toUpperCase() + status.slice(1)}
               </button>
             ))}
           </div>
@@ -68,29 +64,10 @@ export default function Records({ page, invoices, customers, onCreate, onInvoice
       <div className="table-container" aria-live="polite">
         {!count ? (
           <div className="empty-state">
-            <strong>
-              {query
-                ? 'No matches found'
-                : invoicesPage
-                  ? 'A clean slate.'
-                  : 'Your next relationship starts here.'}
-            </strong>
-            {query
-              ? 'Try another name or invoice number.'
-              : invoicesPage
-                ? 'Create an invoice to get things moving.'
-                : 'Add your first customer to get started.'}
-            {!query && (
-              <>
-                <br />
-                <button className="button" onClick={onCreate}>
-                  {invoicesPage ? 'New invoice' : 'Add customer'}
-                </button>
-              </>
-            )}
+            {search ? 'No matches found.' : `No ${filter} invoices.`}
           </div>
         ) : invoicesPage ? (
-          <table>
+          <table className="invoices">
             <thead>
               <tr>
                 <th scope="col">Invoice</th>
@@ -107,15 +84,11 @@ export default function Records({ page, invoices, customers, onCreate, onInvoice
                 <tr key={invoice.id}>
                   <td>
                     <button className="text-button" onClick={() => onInvoice(invoice)}>
-                      {invoice.invoiceNumber || 'Draft invoice'}
+                      {invoice.invoiceNumber ||
+                        (invoice.status === 'draft' ? 'Draft invoice' : invoice.id)}
                     </button>
                   </td>
-                  <td>
-                    <span className="avatar" aria-hidden="true">
-                      {initials(customerName(invoice, customers))}
-                    </span>
-                    {customerName(invoice, customers)}
-                  </td>
+                  <td>{customerName(invoice, customers)}</td>
                   <td>
                     <span className={`status ${invoice.status}`}>{invoice.status}</span>
                   </td>
@@ -156,13 +129,11 @@ export default function Records({ page, invoices, customers, onCreate, onInvoice
           </table>
         )}
       </div>
-      <div className="table-footer">
-        <span>
-          {count} of {total} {invoicesPage ? 'invoice' : 'customer'}
-          {total === 1 ? '' : 's'}
-        </span>
-        <span>{invoicesPage ? 'Amounts shown in invoice currency' : 'English / Bulgarian'}</span>
-      </div>
+      {count < total && (
+        <div className="table-footer">
+          {count} of {total} {page}
+        </div>
+      )}
     </section>
   );
 }

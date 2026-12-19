@@ -6,20 +6,8 @@ import type { EditorMode } from './Editor';
 import InvoiceSummary from './InvoiceSummary';
 import Records from './Records';
 import SettingsForm from './SettingsForm';
-import Sidebar from './Sidebar';
-
 type Workspace = { invoices: Invoice[]; customers: Customer[]; settings: Settings | null };
-const pages = {
-  invoices: {
-    title: 'Invoices',
-    description: 'Your work, accounted for. Every invoice in one place.',
-  },
-  customers: { title: 'Customers', description: 'Good business starts with good relationships.' },
-  settings: {
-    title: 'Company settings',
-    description: 'The details behind every invoice. Set up your company here.',
-  },
-};
+const titles = { invoices: 'Invoices', customers: 'Customers', settings: 'Company settings' };
 function currentPage(): Page {
   return location.hash === '#customers'
     ? 'customers'
@@ -56,7 +44,7 @@ export default function Dashboard() {
     return () => window.removeEventListener('hashchange', navigate);
   }, []);
   useEffect(() => {
-    document.title = `Ledger — ${pages[page].title}`;
+    document.title = `Ledger — ${titles[page]}`;
   }, [page]);
   useEffect(() => {
     if (!toast) {
@@ -65,102 +53,83 @@ export default function Dashboard() {
     const timer = setTimeout(() => setToast(''), 4500);
     return () => clearTimeout(timer);
   }, [toast]);
-  function create() {
-    if (page === 'invoices' && !workspace?.settings) {
-      location.hash = '#settings';
-      setToast('Set up your company before creating an invoice.');
-    } else {
-      setEditor(page === 'invoices' ? 'invoice' : 'customer');
-    }
-  }
   const settings = workspace?.settings ?? null;
   return (
     <>
-      <Sidebar page={page} settings={settings} invoiceCount={workspace?.invoices.length ?? 0} />
-      <div className="main-shell">
-        <header className="topbar">
-          <span>
-            Workspace <span className="crumb-divider">/</span> <strong>{pages[page].title}</strong>
-          </span>
-          <a className="preview-badge" href="#settings">
-            Company settings
-          </a>
-        </header>
-        <main id="main">
-          <section className="page-heading">
-            <div>
-              <p className="eyebrow">KEEP BUSINESS MOVING</p>
-              <h1>{pages[page].title}</h1>
-              <p>{pages[page].description}</p>
-            </div>
-            {page !== 'settings' && (
-              <button className="button primary" disabled={!workspace} onClick={create}>
-                <span className="plus">+</span>{' '}
+      <header className="site-header">
+        <a className="brand" href="#invoices" aria-label="Ledger home">
+          ledger.
+        </a>
+        <nav aria-label="Main navigation">
+          {(['invoices', 'customers', 'settings'] as const).map((name) => (
+            <a key={name} href={`#${name}`} aria-current={page === name ? 'page' : undefined}>
+              {name === 'settings' ? 'Settings' : titles[name]}
+            </a>
+          ))}
+        </nav>
+        <span className="company">{settings?.companyName.en}</span>
+      </header>
+      <main>
+        <div className="page-heading">
+          <h1>{titles[page]}</h1>
+          {workspace &&
+            page !== 'settings' &&
+            (page === 'invoices' && !settings ? (
+              <a className="button primary" href="#settings">
+                Set up company
+              </a>
+            ) : (
+              <button
+                className="button primary"
+                onClick={() => setEditor(page === 'invoices' ? 'invoice' : 'customer')}
+              >
                 {page === 'invoices' ? 'New invoice' : 'Add customer'}
               </button>
-            )}
-          </section>
-          {error ? (
-            <div className="error-banner" role="alert">
-              Your workspace could not be loaded. Check the API connection and try again.{' '}
-              <button className="button" onClick={() => void load()}>
-                Try again
-              </button>
-            </div>
-          ) : !workspace ? (
-            <div className="empty-state" role="status">
-              Loading your workspace…
-            </div>
-          ) : (
-            <>
-              {!settings && page !== 'settings' && (
-                <div className="setup-notice">
-                  <div>
-                    <strong>Make it your business.</strong>
-                    <p>
-                      Add your company details to start creating invoices. You can add customers
-                      now.
-                    </p>
-                  </div>
-                  <a className="button primary" href="#settings">
-                    Set up company
-                  </a>
-                </div>
-              )}
-              {page === 'settings' ? (
+            ))}
+        </div>
+        {error ? (
+          <div className="error-banner" role="alert">
+            Your workspace could not be loaded. Check the API connection and try again.{' '}
+            <button className="button" onClick={() => void load()}>
+              Try again
+            </button>
+          </div>
+        ) : !workspace ? (
+          <div className="empty-state" role="status">
+            Loading your workspace…
+          </div>
+        ) : (
+          <>
+            {page === 'settings' ? (
+              <>
                 <SettingsForm
                   settings={settings}
                   onSave={(settings) => {
                     setWorkspace({ ...workspace, settings });
-                    setToast('Company settings saved. You can now create invoices.');
+                    setToast('Company settings saved.');
                   }}
                 />
-              ) : (
-                <>
-                  {page === 'invoices' && (
-                    <InvoiceSummary
-                      invoices={workspace.invoices}
-                      currency={settings?.currency ?? 'EUR'}
-                    />
-                  )}
-                  <Records
-                    key={page + workspace.invoices.length}
-                    page={page}
-                    invoices={workspace.invoices}
-                    customers={workspace.customers}
-                    onCreate={create}
-                    onInvoice={setEditor}
-                  />
-                </>
-              )}
-            </>
-          )}
-          <footer className="page-footer">
-            <span>Made for the business of doing business.</span>
-            <span>ledger.</span>
-          </footer>
-        </main>
-      </div>
+                <a className="docs" href="/docs" target="_blank" rel="noopener">
+                  API documentation ↗
+                </a>
+              </>
+            ) : page === 'invoices' && !settings && !workspace.invoices.length ? (
+              <div className="empty-state">Set up your company to create invoices.</div>
+            ) : (
+              <>
+                {page === 'invoices' && <InvoiceSummary invoices={workspace.invoices} />}
+                <Records
+                  key={page + workspace.invoices.length}
+                  page={page}
+                  invoices={workspace.invoices}
+                  customers={workspace.customers}
+                  onInvoice={setEditor}
+                />
+              </>
+            )}
+          </>
+        )}
+      </main>
       {editor && workspace && (
         <Editor
           initial={editor}

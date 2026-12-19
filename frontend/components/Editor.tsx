@@ -127,13 +127,6 @@ export default function Editor({
       <form id="editor-form" onSubmit={submit}>
         <div className="dialog-heading">
           <div>
-            <p className="eyebrow">
-              {detail
-                ? 'INVOICE DETAILS'
-                : mode === 'invoice'
-                  ? 'MAKE YOUR WORK COUNT'
-                  : 'GROW YOUR ADDRESS BOOK'}
-            </p>
             <h2 id="dialog-title">{title}</h2>
           </div>
           <button

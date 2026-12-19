@@ -97,7 +97,8 @@ function mockApi({
   });
 }
 async function loaded() {
-  await screen.findByText(/of \d+ invoices/);
+  await screen.findByRole('heading', { name: 'Invoices' });
+  await waitFor(() => expect(screen.queryByText('Loading your workspace…')).toBeNull());
 }
 async function companyForm() {
   fireEvent(window, new HashChangeEvent('hashchange'));
@@ -113,7 +114,7 @@ describe('Astro dashboard island', () => {
     const fetch = mockApi();
     render(<Dashboard />);
     await loaded();
-    await userEvent.click(screen.getAllByRole('button', { name: /New invoice/ })[0]!);
+    await userEvent.click(screen.getByRole('button', { name: 'New invoice' }));
     await userEvent.click(screen.getByRole('button', { name: '+ Add a new customer' }));
     expect(screen.queryByRole('textbox', { name: /Name · Bulgarian/ })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'BG', exact: true }));
@@ -145,7 +146,7 @@ describe('Astro dashboard island', () => {
     mockApi({ customers: [customer] });
     render(<Dashboard />);
     await loaded();
-    await userEvent.click(screen.getAllByRole('button', { name: /New invoice/ })[0]!);
+    await userEvent.click(screen.getByRole('button', { name: 'New invoice' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Description · English' }), 'Design');
     await userEvent.click(screen.getByRole('button', { name: 'BG', exact: true }));
     expect(screen.queryByRole('textbox', { name: 'Description · English' })).toBeNull();
@@ -195,7 +196,7 @@ describe('Astro dashboard island', () => {
     const fetch = mockApi({ settingsStatus: 404 });
     render(<Dashboard />);
     await loaded();
-    expect(screen.getByText('Make it your business.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Set up company' })).toBeTruthy();
     location.hash = '#settings';
     await companyForm();
     fireEvent.change(screen.getByLabelText('Company name · English'), {
@@ -261,7 +262,7 @@ describe('Astro dashboard island', () => {
     mockApi({ customers: [customer] });
     render(<Dashboard />);
     await loaded();
-    await userEvent.click(screen.getAllByRole('button', { name: /New invoice/ })[0]!);
+    await userEvent.click(screen.getByRole('button', { name: 'New invoice' }));
     fireEvent.change(screen.getByLabelText('Description · English'), {
       target: { value: 'First line' },
     });
@@ -287,7 +288,7 @@ describe('Astro dashboard island', () => {
     const fetch = mockApi({ customers });
     location.hash = '#customers';
     render(<Dashboard />);
-    await screen.findByText('101 of 101 customers');
+    await screen.findByText('Customer 100');
     expect(
       fetch.mock.calls.some(([url]) => String(url).includes('customers?limit=100&offset=100')),
     ).toBe(true);
@@ -328,7 +329,7 @@ describe('Astro dashboard island', () => {
     const fetch = mockApi();
     render(<Dashboard />);
     await loaded();
-    await userEvent.click(screen.getAllByRole('button', { name: /New invoice/ })[0]!);
+    await userEvent.click(screen.getByRole('button', { name: 'New invoice' }));
     fireEvent.change(screen.getByLabelText('Description · English'), {
       target: { value: 'Design services' },
     });
@@ -368,6 +369,6 @@ describe('Astro dashboard island', () => {
         },
       ],
     });
-    expect(screen.getByText('1 of 1 invoice')).toBeTruthy();
+    expect(screen.getByText('Draft invoice')).toBeTruthy();
   });
 });

@@ -2,14 +2,6 @@ import type { Customer, Invoice, InvoiceDraft } from './types';
 
 export const money = (value: number, currency: string) =>
   new Intl.NumberFormat('en', { style: 'currency', currency }).format(value);
-export const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join('')
-    .toUpperCase();
 export const customerFor = (invoice: Invoice, customers: Customer[]) =>
   invoice.customer ?? customers.find((customer) => customer.id === invoice.customerId);
 export const customerName = (invoice: Invoice, customers: Customer[]) =>

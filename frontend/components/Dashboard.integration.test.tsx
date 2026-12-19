@@ -57,7 +57,7 @@ it('persists English-only company setup, an inline customer, and a rounded draft
   await screen.findByRole('button', { name: 'Save changes' });
   location.hash = '#invoices';
   fireEvent(window, new HashChangeEvent('hashchange'));
-  await userEvent.click((await screen.findAllByRole('button', { name: /New invoice/ }))[0]!);
+  await userEvent.click(await screen.findByRole('button', { name: 'New invoice' }));
   fireEvent.change(screen.getByLabelText('Description · English'), {
     target: { value: 'Design services' },
   });
@@ -71,7 +71,7 @@ it('persists English-only company setup, an inline customer, and a rounded draft
   await screen.findByRole('button', { name: 'Create invoice' });
   await userEvent.click(screen.getByRole('button', { name: 'Create invoice' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  expect(screen.getByText('1 of 1 invoice')).toBeTruthy();
+  expect(screen.getByText('0000000001')).toBeTruthy();
   const response = await worker.dispatchFetch('http://localhost/api/invoices');
   const { invoices } = await response.json();
   expect(invoices).toHaveLength(1);
@@ -81,7 +81,7 @@ it('persists English-only company setup, an inline customer, and a rounded draft
   expect(customers.customers[0].name).toEqual({ en: 'Customer', bg: null });
   view.unmount();
   render(<Dashboard />);
-  await screen.findByText('1 of 1 invoice');
+  await screen.findByText('0000000001');
   expect(screen.getByText('Studio & Co')).toBeTruthy();
   expect(screen.getByText('€1.01')).toBeTruthy();
 });
