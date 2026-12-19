@@ -9,6 +9,12 @@ export type SettingsInput = z.infer<typeof schemas.SettingsInput>;
 export type InvoiceDraft = {
   paymentMethodId: string;
   customerId: string;
-  items: { description: { en: string; bg: string }; quantity: number; unitPrice: number }[];
+  items: {
+    description: { en: string; bg: string };
+    quantity: number;
+    unitPrice: number;
+    taxRate?: number;
+    productId?: string;
+  }[];
 };
 export type Page = 'invoices' | 'customers' | 'settings';

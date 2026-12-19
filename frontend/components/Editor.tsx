@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import type { SubmitEvent } from 'react';
 import { api } from '../lib/api';
 import { errorMessage, totalFor } from '../lib/format';
-import type { Customer, Invoice, Settings } from '../lib/types';
+import type { Customer, Invoice, InvoiceDraft, Settings } from '../lib/types';
 import { readAddress } from './AddressFields';
 import CustomerFields from './CustomerFields';
 import LanguageSwitch, { type Language } from './LanguageSwitch';
 import InvoiceDetail from './InvoiceDetail';
 import InvoiceFields, { emptyDraft } from './InvoiceFields';
 
-export type EditorMode = 'invoice' | 'customer' | Invoice;
+export type EditorMode = 'invoice' | 'customer' | Invoice | Customer;
 type Props = {
   initial: EditorMode;
   customers: Customer[];
@@ -27,16 +27,53 @@ export default function Editor({
   onInvoice,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [mode, setMode] = useState(initial);
-  const [language, setLanguage] = useState<Language>('en');
-  const [draft, setDraft] = useState(() =>
-    emptyDraft(settings?.paymentMethods.defaultId ?? 'cash'),
+  const invoice = typeof initial === 'object' && 'status' in initial ? initial : undefined;
+  const customer = typeof initial === 'object' && 'name' in initial ? initial : undefined;
+  const [mode, setMode] = useState<'customer' | 'invoice' | 'detail' | 'issue'>(
+    invoice ? 'detail' : customer || initial === 'customer' ? 'customer' : 'invoice',
   );
+  const [language, setLanguage] = useState<Language>('en');
+  const method = invoice?.paymentMethod;
+  const [initialDraft] = useState<InvoiceDraft>(() =>
+    invoice
+      ? {
+          customerId: invoice.customerId,
+          paymentMethodId:
+            method?.type === 'cash'
+              ? 'cash'
+              : (settings?.paymentMethods.bankTransfers.find(
+                  (bank) =>
+                    method?.type === 'bankTransfer' &&
+                    bank.id === method.id &&
+                    bank.bank === method.bank &&
+                    bank.iban === method.iban &&
+                    bank.bic === method.bic,
+                )?.id ?? ''),
+          items: invoice.items.map(({ description, quantity, unitPrice, taxRate, productId }) => ({
+            description: { en: description.en, bg: description.bg ?? '' },
+            quantity,
+            unitPrice,
+            taxRate,
+            ...(productId ? { productId } : {}),
+          })),
+        }
+      : emptyDraft(settings?.paymentMethods.defaultId ?? 'cash'),
+  );
+  const [draft, setDraft] = useState(initialDraft);
   const [returnToInvoice, setReturnToInvoice] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const detail = typeof mode === 'object';
-  const title = detail ? mode.id : mode === 'invoice' ? 'New invoice' : 'Add customer';
+  const detail = mode === 'detail' || mode === 'issue';
+  const editing = mode === 'invoice' ? invoice : customer;
+  const title = detail
+    ? invoice?.id
+    : mode === 'invoice'
+      ? invoice
+        ? 'Edit draft'
+        : 'New invoice'
+      : customer
+        ? 'Edit customer'
+        : 'Add customer';
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
@@ -50,6 +87,21 @@ export default function Editor({
       setError('');
     } else {
       onClose();
+    }
+  }
+  async function issue() {
+    if (!invoice || invoice.status !== 'draft' || saving) {
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      onInvoice(await api.issueInvoice(invoice.id));
+      onClose();
+    } catch (error) {
+      setError(errorMessage(error));
+    } finally {
+      setSaving(false);
     }
   }
   async function submit(event: SubmitEvent<HTMLFormElement>) {
@@ -68,14 +120,17 @@ export default function Editor({
           setLanguage('en');
           throw new Error('Please enter the English name.');
         }
-        const customer = await api.createCustomer({
+        const input = {
           name,
           address: readAddress(fields),
           number: value('number') || null,
-        });
-        onCustomer(customer);
+        };
+        const saved = customer
+          ? await api.editCustomer(customer.id, input)
+          : await api.createCustomer(input);
+        onCustomer(saved);
         if (returnToInvoice) {
-          setDraft({ ...draft, customerId: customer.id });
+          setDraft({ ...draft, customerId: saved.id });
           setMode('invoice');
           setReturnToInvoice(false);
         } else {
@@ -109,7 +164,17 @@ export default function Editor({
         if (!Number.isFinite(total) || total > 10_000_000_000) {
           throw new Error('The invoice total is too large.');
         }
-        onInvoice(await api.createInvoice(body));
+        onInvoice(
+          invoice
+            ? await api.editInvoice(invoice.id, {
+                customerId: body.customerId,
+                ...(body.paymentMethodId !== initialDraft.paymentMethodId && {
+                  paymentMethodId: body.paymentMethodId,
+                }),
+                ...(draft.items !== initialDraft.items && { items: body.items }),
+              })
+            : await api.createInvoice(body),
+        );
         onClose();
       }
     } catch (error) {
@@ -145,12 +210,13 @@ export default function Editor({
         </div>
         <fieldset className="form-fields" disabled={saving}>
           {!detail && <LanguageSwitch language={language} onChange={setLanguage} />}
-          {detail ? (
-            <InvoiceDetail invoice={mode} customers={customers} settings={settings} />
+          {detail && invoice ? (
+            <InvoiceDetail invoice={invoice} customers={customers} settings={settings} />
           ) : mode === 'customer' ? (
-            <CustomerFields language={language} />
+            <CustomerFields customer={customer} language={language} />
           ) : (
             <InvoiceFields
+              invoiceCurrency={invoice?.currency}
               language={language}
               draft={draft}
               customers={customers}
@@ -165,23 +231,69 @@ export default function Editor({
             />
           )}
         </fieldset>
+        {mode === 'issue' && (
+          <p role="status">Once issued, this invoice can no longer be edited.</p>
+        )}
         {error && (
           <p className="form-error" role="alert">
             {error}
           </p>
         )}
         <div className="dialog-footer">
-          <button className="button" type="button" onClick={close} disabled={saving}>
-            {detail ? 'Close' : returnToInvoice ? 'Back to invoice' : 'Cancel'}
-          </button>
-          {detail && (
-            <button className="button primary" type="button" onClick={() => window.print()}>
-              Print invoice
-            </button>
+          {mode === 'issue' ? (
+            <>
+              <button
+                type="button"
+                className="button"
+                disabled={saving}
+                onClick={() => {
+                  setMode('detail');
+                  setError('');
+                }}
+              >
+                Cancel
+              </button>
+              <button type="button" className="button primary" disabled={saving} onClick={issue}>
+                {saving ? 'Issuing…' : 'Confirm issue'}
+              </button>
+            </>
+          ) : (
+            <>
+              <button className="button" type="button" onClick={close} disabled={saving}>
+                {detail ? 'Close' : returnToInvoice ? 'Back to invoice' : 'Cancel'}
+              </button>
+              {detail && (
+                <>
+                  <button className="button" type="button" onClick={() => window.print()}>
+                    Print invoice
+                  </button>
+                  {invoice?.status === 'draft' && (
+                    <>
+                      <button type="button" className="button" onClick={() => setMode('invoice')}>
+                        Edit draft
+                      </button>
+                      <button
+                        type="button"
+                        className="button primary"
+                        onClick={() => setMode('issue')}
+                      >
+                        Issue invoice
+                      </button>
+                    </>
+                  )}
+                </>
+              )}
+            </>
           )}
           {!detail && (
             <button className="button primary" disabled={saving}>
-              {saving ? 'Creating…' : mode === 'invoice' ? 'Create invoice' : 'Add customer'}
+              {saving
+                ? 'Saving…'
+                : editing
+                  ? 'Save changes'
+                  : mode === 'invoice'
+                    ? 'Create invoice'
+                    : 'Add customer'}
             </button>
           )}
         </div>

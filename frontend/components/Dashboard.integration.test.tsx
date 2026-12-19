@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { readFile, readdir } from 'node:fs/promises';
 import { Miniflare, Log, LogLevel } from 'miniflare';
 import { buildWorker } from '../../scripts/worker-bundle.mjs';
+import { api } from '../lib/api';
 import Dashboard from './Dashboard';
 
 let worker: Miniflare;
@@ -107,4 +108,72 @@ it('persists English-only company setup, an inline customer, and a rounded draft
   const print = vi.spyOn(window, 'print').mockImplementation(() => {});
   await userEvent.click(screen.getByRole('button', { name: 'Print invoice' }));
   expect(print).toHaveBeenCalledOnce();
+});
+
+it('edits a customer and draft, then locks the issued invoice', async () => {
+  await api.saveSettings({ companyName: { en: 'Studio' }, currency: 'EUR' });
+  const customer = await api.createCustomer({
+    name: { en: 'Original', bg: 'Клиент' },
+    address: { en: 'Main Street' },
+  });
+  const previous = await api.createCustomer({ name: { en: 'Previous' } });
+  const draft = await api.createInvoice({
+    customerId: previous.id,
+    paymentMethodId: 'cash',
+    items: [
+      {
+        description: { en: 'Development', bg: '' },
+        quantity: 1,
+        unitPrice: 50,
+        taxRate: 20,
+      },
+    ],
+  });
+  const click = async (name: string) =>
+    userEvent.click(await screen.findByRole('button', { name }));
+  location.hash = '#customers';
+  const view = render(<Dashboard />);
+  await click('Original');
+  expect(screen.getByDisplayValue('Main Street')).toBeTruthy();
+  fireEvent.change(screen.getByDisplayValue('Original'), { target: { value: 'Renamed' } });
+  await click('Save changes');
+  await screen.findByRole('button', { name: 'Renamed' });
+  expect((await api.customers()).find((c) => c.id === customer.id)?.name).toEqual({
+    en: 'Renamed',
+    bg: 'Клиент',
+  });
+  location.hash = '#invoices';
+  fireEvent(window, new HashChangeEvent('hashchange'));
+  const number = draft.invoiceNumber!;
+  await click(number);
+  await click('Edit draft');
+  await userEvent.selectOptions(screen.getByLabelText('Customer'), customer.id);
+  await click('Save changes');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  const updated = (await api.invoices()).find((invoice) => invoice.id === draft.id);
+  expect(updated?.customerId).toBe(customer.id);
+  expect(updated?.items).toEqual(draft.items);
+  expect(updated?.paymentMethod).toEqual(draft.paymentMethod);
+  await click(number);
+  await click('Edit draft');
+  expect(screen.getByDisplayValue('Development')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '2' } });
+  expect(within(screen.getByRole('dialog')).getByText('€120.00')).toBeTruthy();
+  await click('Save changes');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await click(number);
+  await click('Issue invoice');
+  await click('Cancel');
+  await click('Issue invoice');
+  await click('Confirm issue');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(screen.getByText('issued')).toBeTruthy();
+  view.unmount();
+  render(<Dashboard />);
+  await click(number);
+  const detail = within(screen.getByRole('dialog'));
+  expect(detail.getByText('Renamed')).toBeTruthy();
+  expect(detail.getByText('€120.00', { selector: 'strong' })).toBeTruthy();
+  expect(detail.queryByRole('button', { name: 'Edit draft' })).toBeNull();
+  expect(detail.queryByRole('button', { name: 'Issue invoice' })).toBeNull();
 });

@@ -17,6 +17,7 @@ export function MethodSelect({
     <label className="field">
       {label}
       <select value={value} onChange={(event) => onChange(event.currentTarget.value)}>
+        {!value && <option value="">Keep existing payment details</option>}
         <option value="cash">Cash</option>
         {bankTransfers.map(({ id, bank, iban }, index) => (
           <option key={id} value={id}>

@@ -15,6 +15,7 @@ export const emptyDraft = (paymentMethodId: string): InvoiceDraft => ({
 });
 
 type Props = {
+  invoiceCurrency: string | undefined;
   language: Language;
   draft: InvoiceDraft;
   customers: Customer[];
@@ -23,6 +24,7 @@ type Props = {
   onCustomer: () => void;
 };
 export default function InvoiceFields({
+  invoiceCurrency,
   language,
   draft,
   customers,
@@ -30,7 +32,7 @@ export default function InvoiceFields({
   onChange,
   onCustomer,
 }: Props) {
-  const currency = settings?.currency ?? 'EUR';
+  const currency = invoiceCurrency ?? settings?.currency ?? 'EUR';
   const prefix = useId();
   const [keys, setKeys] = useState(() => draft.items.map((_, index) => index));
   function update(index: number, patch: Partial<InvoiceDraft['items'][number]>) {
@@ -82,7 +84,10 @@ export default function InvoiceFields({
       {draft.items.map((item, index) => (
         <div className="line-item" key={`${prefix}-${keys[index]}`}>
           <div className="line-heading">
-            <span>LINE ITEM {index + 1}</span>
+            <span>
+              LINE ITEM {index + 1}
+              {item.taxRate ? ` · Tax ${item.taxRate}%` : ''}
+            </span>
             <button
               type="button"
               aria-label={`Remove line item ${index + 1}`}
@@ -160,7 +165,7 @@ export default function InvoiceFields({
         </span>
         <strong>{money(totalFor(draft.items), currency)}</strong>
       </div>
-      <p className="form-note">Your invoice will be created as a draft.</p>
+      {!invoiceCurrency && <p className="form-note">Your invoice will be created as a draft.</p>}
     </>
   );
 }

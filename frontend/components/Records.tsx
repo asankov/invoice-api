@@ -6,9 +6,9 @@ type Props = {
   page: 'invoices' | 'customers';
   invoices: Invoice[];
   customers: Customer[];
-  onInvoice: (invoice: Invoice) => void;
+  onOpen: (record: Invoice | Customer) => void;
 };
-export default function Records({ page, invoices, customers, onInvoice }: Props) {
+export default function Records({ page, invoices, customers, onOpen }: Props) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const invoicesPage = page === 'invoices';
@@ -83,7 +83,7 @@ export default function Records({ page, invoices, customers, onInvoice }: Props)
               {shownInvoices.map((invoice) => (
                 <tr key={invoice.id}>
                   <td>
-                    <button className="text-button" onClick={() => onInvoice(invoice)}>
+                    <button className="text-button" onClick={() => onOpen(invoice)}>
                       {invoice.invoiceNumber ||
                         (invoice.status === 'draft' ? 'Draft invoice' : invoice.id)}
                     </button>
@@ -115,7 +115,9 @@ export default function Records({ page, invoices, customers, onInvoice }: Props)
               {shownCustomers.map((customer) => (
                 <tr key={customer.id}>
                   <td>
-                    <strong>{customer.name.en}</strong>
+                    <button className="text-button" onClick={() => onOpen(customer)}>
+                      {customer.name.en}
+                    </button>
                     <small lang="bg">{customer.name.bg}</small>
                   </td>
                   <td className="address">
