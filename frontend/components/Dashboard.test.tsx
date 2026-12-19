@@ -115,7 +115,10 @@ describe('Astro dashboard island', () => {
     render(<Dashboard />);
     await loaded();
     await userEvent.click(screen.getByRole('button', { name: 'New invoice' }));
-    await userEvent.click(screen.getByRole('button', { name: '+ Add a new customer' }));
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Customer' }),
+      '+ Add a new customer',
+    );
     expect(screen.queryByRole('textbox', { name: /Name · Bulgarian/ })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'BG', exact: true }));
     expect(screen.queryByRole('textbox', { name: 'Name · English' })).toBeNull();
@@ -325,11 +328,30 @@ describe('Astro dashboard island', () => {
     expect(dialog.textContent).not.toContain('Current address');
     expect(within(dialog).getAllByText('$1.21')).toHaveLength(2);
   });
-  it('preserves invoice input when adding or cancelling an inline customer and sends server-calculated totals', async () => {
-    const fetch = mockApi();
+  it('keeps the customer placeholder unavailable before and after selection', async () => {
+    mockApi({ customers: [customer] });
     render(<Dashboard />);
     await loaded();
     await userEvent.click(screen.getByRole('button', { name: 'New invoice' }));
+    const select = screen.getByRole('combobox', { name: 'Customer' }) as HTMLSelectElement;
+    expect(select.value).toBe('');
+    expect(select.options[0]?.disabled).toBe(true);
+    expect(select.options[0]?.hidden).toBe(true);
+    await userEvent.selectOptions(select, customer.id);
+    await userEvent.tab();
+    await userEvent.click(select);
+    await userEvent.selectOptions(select, '');
+    expect(select.value).toBe(customer.id);
+  });
+  it('preserves invoice input when adding or cancelling an inline customer and sends server-calculated totals', async () => {
+    const existing = { ...customer, id: 'existing' };
+    const fetch = mockApi({ customers: [existing] });
+    render(<Dashboard />);
+    await loaded();
+    await userEvent.click(screen.getByRole('button', { name: 'New invoice' }));
+    const select = screen.getByRole('combobox', { name: 'Customer' });
+    expect(select.lastElementChild?.textContent).toBe('+ Add a new customer');
+    await userEvent.selectOptions(select, existing.id);
     fireEvent.change(screen.getByLabelText('Description · English'), {
       target: { value: 'Design services' },
     });
@@ -341,10 +363,17 @@ describe('Astro dashboard island', () => {
     fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '1.5' } });
     fireEvent.change(screen.getByLabelText('Unit price · EUR'), { target: { value: '0.67' } });
     expect(within(screen.getByRole('dialog')).getByText('€1.01')).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: '+ Add a new customer' }));
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Customer' }),
+      '+ Add a new customer',
+    );
     await userEvent.click(screen.getByRole('button', { name: 'Back to invoice' }));
+    expect((screen.getByLabelText('Customer') as HTMLSelectElement).value).toBe(existing.id);
     expect((screen.getByLabelText('Quantity') as HTMLInputElement).value).toBe('1.5');
-    await userEvent.click(screen.getByRole('button', { name: '+ Add a new customer' }));
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Customer' }),
+      '+ Add a new customer',
+    );
     await userEvent.type(screen.getByLabelText('Name · English'), 'Customer');
     await userEvent.click(screen.getByRole('button', { name: 'BG', exact: true }));
     await userEvent.type(screen.getByLabelText(/Name · Bulgarian/), 'Клиент');

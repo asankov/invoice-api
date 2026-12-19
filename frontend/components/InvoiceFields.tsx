@@ -4,6 +4,7 @@ import type { Customer, InvoiceDraft } from '../lib/types';
 import Field from './Field';
 import type { Language } from './LanguageSwitch';
 
+const addCustomerOption = 'add-customer';
 const emptyItem = () => ({ description: { en: '', bg: '' }, quantity: 1, unitPrice: NaN });
 export const emptyDraft = (): InvoiceDraft => ({ customerId: '', items: [emptyItem()] });
 
@@ -41,19 +42,26 @@ export default function InvoiceFields({
           name="customerId"
           required
           value={draft.customerId}
-          onChange={(event) => onChange({ ...draft, customerId: event.target.value })}
+          onChange={(event) => {
+            const customerId = event.currentTarget.value;
+            if (customerId === addCustomerOption) {
+              onCustomer();
+              return;
+            }
+            onChange({ ...draft, customerId });
+          }}
         >
-          <option value="">Choose a customer</option>
+          <option value="" disabled hidden>
+            Choose a customer
+          </option>
           {customers.map((customer) => (
             <option key={customer.id} value={customer.id}>
               {customer.name.en}
             </option>
           ))}
+          <option value={addCustomerOption}>+ Add a new customer</option>
         </select>
       </label>
-      <button className="text-button" type="button" onClick={onCustomer}>
-        + Add a new customer
-      </button>
       <h3 className="section-title">Invoice items</h3>
       <p className="form-note">
         English descriptions are required. Bulgarian descriptions are optional.

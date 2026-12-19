@@ -375,6 +375,78 @@ h2 {
   background-position: right 10px center;
   padding-right: 32px;
 }
+.field select:hover {
+  border-color: #aaa;
+}
+.field select:invalid {
+  color: var(--muted);
+}
+.field select option {
+  color: #222;
+}
+@supports (appearance: base-select) {
+  .field select,
+  .field select::picker(select) {
+    appearance: base-select;
+  }
+  .field select {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-right: 14px;
+    background-image: none;
+  }
+  .field select::picker-icon {
+    content: '';
+    width: 7px;
+    height: 7px;
+    flex-shrink: 0;
+    border: solid #555;
+    border-width: 0 1.5px 1.5px 0;
+    transform: translateY(-2px) rotate(45deg);
+  }
+  .field select:open::picker-icon {
+    transform: translateY(2px) rotate(225deg);
+  }
+  .field select::picker(select) {
+    width: anchor-size(width);
+    max-height: min(320px, 45vh);
+    overflow-y: auto;
+    margin-block: 5px;
+    padding: 4px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    background: white;
+    box-shadow: 0 6px 20px #00000012;
+  }
+  .field select option {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px;
+    border-radius: 4px;
+    font-size: 15px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .field select option::checkmark {
+    order: 1;
+    margin-left: auto;
+  }
+  .field select option:checked {
+    font-weight: 500;
+    background: #f7f7f7;
+  }
+  .field select option:not([hidden]) + option:last-child {
+    margin-top: 4px;
+    border-top: 1px solid var(--line);
+    font-weight: 500;
+  }
+  .field select option:is(:hover, :focus-visible) {
+    background: #eee;
+  }
+}
 .field small {
   font-size: 13px;
   color: #999;

@@ -63,7 +63,10 @@ it('persists English-only company setup, an inline customer, and a rounded draft
   });
   fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '1.5' } });
   fireEvent.change(screen.getByLabelText('Unit price · EUR'), { target: { value: '0.67' } });
-  await userEvent.click(screen.getByRole('button', { name: '+ Add a new customer' }));
+  await userEvent.selectOptions(
+    screen.getByRole('combobox', { name: 'Customer' }),
+    '+ Add a new customer',
+  );
   await userEvent.type(screen.getByLabelText('Name · English'), 'Customer');
   await userEvent.click(
     within(screen.getByRole('dialog')).getByRole('button', { name: 'Add customer' }),
