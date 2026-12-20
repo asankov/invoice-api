@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import type { Customer, Invoice, Page, Product, Settings } from '../lib/types';
 import Editor from './Editor';
-import type { EditorMode } from './Editor';
+import type { EditorMode, InvoiceAction } from './Editor';
 import InvoiceSummary from './InvoiceSummary';
 import { ProductTable, ProductDialog } from './Products';
 import Records from './Records';
+import StatusDialog from './StatusDialog';
 import SettingsForm from './SettingsForm';
 type Workspace = {
   products: Product[];
@@ -34,8 +35,13 @@ export default function Dashboard() {
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [error, setError] = useState(false);
   const [editor, setEditor] = useState<EditorMode | null>(null);
+  const [invoiceAction, setInvoiceAction] = useState<InvoiceAction | undefined>();
   const [editingProduct, setEditingProduct] = useState<Product | 'new' | null>(null);
   const [toast, setToast] = useState('');
+  const [statusChange, setStatusChange] = useState<{
+    invoice: Invoice;
+    target: Invoice['status'];
+  } | null>(null);
   const load = useCallback(async () => {
     setError(false);
     try {
@@ -149,13 +155,40 @@ export default function Dashboard() {
                   page={page}
                   invoices={workspace.invoices}
                   customers={workspace.customers}
-                  onOpen={setEditor}
+                  onOpen={(record) => {
+                    setInvoiceAction(undefined);
+                    setEditor(record);
+                  }}
+                  onStatusChange={(invoice, target) => setStatusChange({ invoice, target })}
+                  onAction={(invoice, action) => {
+                    setInvoiceAction(action);
+                    setEditor(invoice);
+                  }}
                 />
               </>
             )}
           </>
         )}
       </main>
+      {statusChange && (
+        <StatusDialog
+          invoice={statusChange.invoice}
+          target={statusChange.target}
+          onClose={() => setStatusChange(null)}
+          onSaved={(invoice) => {
+            setWorkspace(
+              (current) =>
+                current && {
+                  ...current,
+                  invoices: current.invoices.map((item) =>
+                    item.id === invoice.id ? invoice : item,
+                  ),
+                },
+            );
+            setToast('Invoice status updated.');
+          }}
+        />
+      )}
       {editingProduct && (
         <ProductDialog
           product={editingProduct === 'new' ? undefined : editingProduct}
@@ -176,10 +209,14 @@ export default function Dashboard() {
       {editor && workspace && (
         <Editor
           initial={editor}
+          initialAction={invoiceAction}
           products={workspace.products}
           customers={workspace.customers}
           settings={settings}
-          onClose={() => setEditor(null)}
+          onClose={() => {
+            setEditor(null);
+            setInvoiceAction(undefined);
+          }}
           onCustomer={(customer) => {
             setWorkspace(
               (current) =>

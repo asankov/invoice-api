@@ -13,6 +13,7 @@ import { GetInvoice } from './endpoints/GetInvoice';
 import { DeleteInvoice } from './endpoints/DeleteInvoice';
 import { EditInvoice } from './endpoints/EditInvoice';
 import { IssueInvoice } from './endpoints/IssueInvoice';
+import { ChangeInvoiceStatus } from './endpoints/ChangeInvoiceStatus';
 import { GetInvoicePdf } from './endpoints/GetInvoicePdf';
 import { CreatePayment } from './endpoints/CreatePayment';
 import { GetPayments } from './endpoints/GetPayments';
@@ -84,6 +85,7 @@ openapi.get('/api/invoices/:id', GetInvoice);
 openapi.patch('/api/invoices/:id', EditInvoice);
 openapi.delete('/api/invoices/:id', DeleteInvoice);
 openapi.post('/api/invoices/:id/issue', IssueInvoice);
+openapi.post('/api/invoices/:id/status', ChangeInvoiceStatus);
 openapi.get('/api/invoices/:id/pdf', GetInvoicePdf);
 
 openapi.post('/api/invoices/:id/payments', CreatePayment);

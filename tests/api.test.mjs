@@ -168,6 +168,81 @@ test('draft totals, tax rounding, atomic item replacement and missing resources'
   assert.equal((await request('/api/invoices?limit=1')).total, 1);
 });
 
+test('issue dates default on creation and survive edits and issuance', async () => {
+  await reset();
+  await request('/api/settings', 'PUT', settings);
+  const c = await customer();
+  const defaultDraft = await invoice(c.id);
+  assert.equal(defaultDraft.issueDate, new Date().toISOString().slice(0, 10));
+  const draft = await invoice(c.id, [line()], { issueDate: '2026-10-30' });
+  assert.equal(draft.issueDate, '2026-10-30');
+  const edited = (await request(`/api/invoices/${draft.id}`, 'PATCH', { issueDate: '2026-11-02' }))
+    .invoice;
+  assert.equal(edited.issueDate, '2026-11-02');
+  assert.equal(
+    (await request(`/api/invoices/${draft.id}/issue`, 'POST')).invoice.issueDate,
+    '2026-11-02',
+  );
+  await request(`/api/invoices/${draft.id}`, 'PATCH', { issueDate: '2026-11-03' }, 409);
+  await request(
+    '/api/invoices',
+    'POST',
+    { customerId: c.id, items: [line()], issueDate: 'invalid' },
+    400,
+  );
+  await db
+    .prepare('UPDATE invoices SET issue_date = NULL WHERE id = ?')
+    .bind(defaultDraft.id)
+    .run();
+  assert.equal(
+    (await request(`/api/invoices/${defaultDraft.id}/issue`, 'POST')).invoice.issueDate,
+    new Date().toISOString().slice(0, 10),
+  );
+});
+
+test('status changes atomically keep payments and invoice snapshots consistent', async () => {
+  await reset();
+  await request('/api/settings', 'PUT', settings);
+  const c = await customer();
+  const draft = await invoice(c.id, [line(10)]);
+  const change = async (invoice, status) =>
+    (
+      await request(`/api/invoices/${invoice.id}/status`, 'POST', {
+        status,
+        revision: invoice.revision,
+      })
+    ).invoice;
+  const issued = await change(draft, 'issued');
+  assert.equal(issued.status, 'issued');
+  assert.equal(issued.company.name.en, settings.companyName.en);
+  await request(`/api/invoices/${issued.id}/payments`, 'POST', { amount: 3 }, 201);
+  const partial = (await request(`/api/invoices/${issued.id}`)).invoice;
+  const paid = await change(partial, 'paid');
+  assert.equal(paid.paidTotal, 10);
+  assert.equal(paid.outstandingTotal, 0);
+  assert.equal((await request(`/api/invoices/${paid.id}/payments`)).payments.length, 2);
+  await request(
+    `/api/invoices/${paid.id}/status`,
+    'POST',
+    { status: 'draft', revision: partial.revision },
+    409,
+  );
+  const reopened = await change(paid, 'issued');
+  assert.equal(reopened.paidTotal, 0);
+  assert.equal(reopened.outstandingTotal, 10);
+  assert.equal((await request(`/api/invoices/${paid.id}/payments`)).payments.length, 0);
+  await request(`/api/invoices/${issued.id}/payments`, 'POST', { amount: 2 }, 201);
+  const withPartialPayment = (await request(`/api/invoices/${issued.id}`)).invoice;
+  const restored = await change(withPartialPayment, 'draft');
+  assert.equal(restored.status, 'draft');
+  assert.equal(restored.paidTotal, 0);
+  const directlyPaid = await change(restored, 'paid');
+  assert.equal(directlyPaid.status, 'paid');
+  assert.equal(directlyPaid.paidTotal, 10);
+  assert.equal((await request(`/api/invoices/${paid.id}/payments`)).payments.length, 1);
+  assert.equal((await change(directlyPaid, 'draft')).paidTotal, 0);
+});
+
 test('issuing preserves multiline addresses for both parties', async () => {
   await reset();
   const companyAddress = { en: 'Office\n  Floor 2\n\nSofia', bg: 'Офис\nСофия' };

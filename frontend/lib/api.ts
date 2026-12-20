@@ -84,6 +84,14 @@ export const api = {
       .customer,
   deleteInvoice: (id: string) =>
     request<void>(`invoices/${encodeURIComponent(id)}`, undefined, 'DELETE'),
+  changeInvoiceStatus: async (id: string, status: Invoice['status'], revision: number) =>
+    (
+      await request<{ invoice: Invoice }>(
+        `invoices/${encodeURIComponent(id)}/status`,
+        { status, revision },
+        'POST',
+      )
+    ).invoice,
   issueInvoice: async (id: string) =>
     (
       await request<{ invoice: Invoice }>(
@@ -94,7 +102,7 @@ export const api = {
     ).invoice,
   editInvoice: async (
     id: string,
-    { customerId, paymentMethodId, items, currency }: Partial<InvoiceDraft>,
+    { customerId, paymentMethodId, items, currency, issueDate }: Partial<InvoiceDraft>,
   ) => {
     const products = items?.map(({ productId, description, unitPrice, quantity, taxRate }) => ({
       productId,
@@ -108,6 +116,7 @@ export const api = {
         `invoices/${encodeURIComponent(id)}`,
         {
           customerId,
+          issueDate,
           paymentMethodId,
           products,
           currency,

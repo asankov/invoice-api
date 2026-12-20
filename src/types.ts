@@ -138,6 +138,7 @@ const InvoiceFields = z.object({
   products: z.array(InvoiceProductInput).min(1).max(100).optional(),
   // Compatibility for clients that create custom line items without a catalog.
   items: z.array(InvoiceItemInput).min(1).max(100).optional(),
+  issueDate: z.iso.date().optional(),
   dueDate: z.iso.date().nullish(),
   notes: z.string().max(10000).nullish(),
 });
