@@ -655,37 +655,36 @@ h2 {
   min-width: 0;
 }
 
-.field[hidden] {
-  display: none;
+.bilingual-field {
+  min-width: 0;
 }
-.language-switch {
-  display: inline-flex;
-  gap: 4px;
-  padding: 4px;
-  margin-bottom: 20px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #f5f5f3;
+.translation-row {
+  position: relative;
+  display: block;
 }
-.language-switch button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  background: transparent;
-  color: #777;
+.translation-row span {
+  position: absolute;
+  top: 14px;
+  left: 12px;
+  font-size: 12px;
   font-weight: 600;
+  color: #666;
+  pointer-events: none;
 }
-.language-switch button[aria-pressed='true'] {
-  background: #fff;
-  border-color: var(--line);
-  color: #222;
-  box-shadow: 0 1px 3px #0000000a;
+.translation-row :is(input, textarea) {
+  padding-left: 44px;
+  border-radius: 5px 5px 0 0;
 }
-.language-switch button:hover {
-  color: #222;
+.translation-row + .translation-row :is(input, textarea) {
+  margin-top: -1px;
+  border-radius: 0 0 5px 5px;
+  background: #fff9e6;
+}
+.translation-row + .translation-row span {
+  color: #805a0d;
+}
+.translation-row:focus-within {
+  z-index: 1;
 }
 @media (max-width: 700px) {
   .invoices thead {

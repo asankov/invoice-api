@@ -4,7 +4,7 @@ import type { Customer, InvoiceDraft, Product } from '../lib/types';
 import { MethodSelect } from './PaymentMethods';
 import type { Settings } from '../lib/types';
 import Field from './Field';
-import type { Language } from './LanguageSwitch';
+import BilingualField from './BilingualField';
 
 const addCustomerOption = 'add-customer';
 const emptyItem = () => ({ description: { en: '', bg: '' }, quantity: 1, unitPrice: NaN });
@@ -16,7 +16,6 @@ export const emptyDraft = (paymentMethodId: string): InvoiceDraft => ({
 
 type Props = {
   invoiceCurrency: string | undefined;
-  language: Language;
   draft: InvoiceDraft;
   customers: Customer[];
   products: Product[];
@@ -26,7 +25,6 @@ type Props = {
 };
 export default function InvoiceFields({
   invoiceCurrency,
-  language,
   draft,
   customers,
   products,
@@ -167,37 +165,20 @@ export default function InvoiceFields({
                     value={product.id}
                     disabled={priceIn(product, currency) === undefined}
                   >
-                    {(language === 'bg' && product.name.bg) || product.name.en}
+                    {product.name.en}
                     {priceIn(product, currency) === undefined ? ` (no ${currency} price)` : ''}
                   </option>
                 ))}
               </select>
             </label>
           )}
-          <div>
-            <Field
-              label="Description · English"
-              hidden={language !== 'en'}
-              readOnly={Boolean(item.productId)}
-              value={item.description.en}
-              onChange={(event) =>
-                update(index, { description: { ...item.description, en: event.target.value } })
-              }
-              placeholder="e.g. Design services"
-            />
-            <Field
-              label="Description · Bulgarian"
-              hidden={language !== 'bg'}
-              required={false}
-              lang="bg"
-              readOnly={Boolean(item.productId)}
-              value={item.description.bg}
-              onChange={(event) =>
-                update(index, { description: { ...item.description, bg: event.target.value } })
-              }
-              placeholder="напр. Дизайн услуги"
-            />
-          </div>
+          <BilingualField
+            label="Description"
+            readOnly={Boolean(item.productId)}
+            value={item.description}
+            onChange={(description) => update(index, { description })}
+            placeholder={{ en: 'e.g. Design services', bg: 'напр. Дизайн услуги' }}
+          />
           <div className="field-grid">
             <Field
               label="Quantity"

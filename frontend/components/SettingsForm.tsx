@@ -7,7 +7,7 @@ import type { Settings, SettingsInput } from '../lib/types';
 import AddressFields, { readAddress } from './AddressFields';
 import { PaymentMethods } from './PaymentMethods';
 import Field from './Field';
-import LanguageSwitch, { type Language } from './LanguageSwitch';
+import BilingualField from './BilingualField';
 
 export default function SettingsForm({
   settings,
@@ -20,7 +20,6 @@ export default function SettingsForm({
     settings?.paymentMethods ?? { bankTransfers: [], defaultId: 'cash' },
   );
   const [saving, setSaving] = useState(false);
-  const [language, setLanguage] = useState<Language>('en');
   const [error, setError] = useState('');
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -42,7 +41,6 @@ export default function SettingsForm({
     setError('');
     try {
       if (!body.companyName.en) {
-        setLanguage('en');
         throw new Error('Please enter the English company name.');
       }
       if (!/^[A-Z]{3}$/.test(body.currency)) {
@@ -63,23 +61,13 @@ export default function SettingsForm({
           number are optional.
         </p>
         <fieldset disabled={saving} className="form-fields">
-          <LanguageSwitch language={language} onChange={setLanguage} />
           <div className="field-grid">
-            <Field
-              label="Company name · English"
-              hidden={language !== 'en'}
-              name="company-name-en"
-              defaultValue={settings?.companyName.en}
+            <BilingualField
+              label="Company name"
+              name="company-name"
+              defaultValue={settings?.companyName}
             />
-            <Field
-              label="Company name · Bulgarian"
-              hidden={language !== 'bg'}
-              required={false}
-              name="company-name-bg"
-              lang="bg"
-              defaultValue={settings?.companyName.bg ?? ''}
-            />
-            <AddressFields language={language} company address={settings?.companyAddress} />
+            <AddressFields company address={settings?.companyAddress} />
             <Field
               label="Company / registration number"
               name="company-number"

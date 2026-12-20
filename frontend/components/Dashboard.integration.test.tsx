@@ -221,6 +221,14 @@ it('creates a bilingual product, edits its price and uses the selected currency 
   await userEvent.click(await screen.findByRole('button', { name: 'New invoice' }));
   await userEvent.selectOptions(screen.getByLabelText('Customer'), customer.id);
   await userEvent.selectOptions(screen.getByLabelText('Product'), 'Consulting');
+  expect(screen.getByLabelText('Description · English')).toMatchObject({
+    value: 'Consulting',
+    readOnly: true,
+  });
+  expect(screen.getByLabelText(/Description · Bulgarian/)).toMatchObject({
+    value: 'Консултация',
+    readOnly: true,
+  });
   expect((screen.getByLabelText('Unit price · EUR') as HTMLInputElement).value).toBe('10');
   await userEvent.selectOptions(screen.getByLabelText('Invoice currency'), 'USD');
   expect((screen.getByLabelText('Unit price · USD') as HTMLInputElement).value).toBe('13');
