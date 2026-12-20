@@ -84,6 +84,14 @@ export const api = {
       .customer,
   deleteInvoice: (id: string) =>
     request<void>(`invoices/${encodeURIComponent(id)}`, undefined, 'DELETE'),
+  changeInvoiceStatus: async (id: string, status: Invoice['status'], revision: number) =>
+    (
+      await request<{ invoice: Invoice }>(
+        `invoices/${encodeURIComponent(id)}/status`,
+        { status, revision },
+        'POST',
+      )
+    ).invoice,
   issueInvoice: async (id: string) =>
     (
       await request<{ invoice: Invoice }>(

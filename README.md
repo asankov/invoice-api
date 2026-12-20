@@ -49,7 +49,7 @@ return to Settings to edit these details later.
 Select a customer name to edit their details. Open a draft invoice and choose
 **Edit draft** to change its customer, payment method, or line items. Choose
 **Issue invoice** and confirm to lock the invoice. Issued and paid invoices
-remain available to view and print. The Products page lets you create and edit catalog entries with English and optional
+remain available to view and print. The dashboard status dropdown can also change an invoice between draft, issued, and paid. Marking it paid records its outstanding balance as a payment; moving it back to draft or from paid to issued removes its recorded payments after confirmation. The Products page lets you create and edit catalog entries with English and optional
 Bulgarian names and EUR or USD prices. When creating an invoice, choose its currency
 and select catalog products or enter custom lines. Payment entry and product deletion are available through the API. Search and customer selection load all
 API pages. Invoice amounts use their stored currency and customer snapshots;
@@ -285,6 +285,10 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p 'test_*.py'
   optional. Payment timestamps are returned in UTC SQLite format. Inserting a
   payment and updating invoice status/revision share a transaction; concurrent
   overpayments are rejected with 409. Full payment changes status to `paid`.
+- `POST /api/invoices/:id/status` accepts a target `status` and current `revision`. It
+  changes status and adjusts payment records in one transaction. Moving to paid
+  records the outstanding amount; returning to draft or moving from paid to issued
+  removes the invoice's existing payments. Reissuing a draft refreshes its snapshots.
 - Dashboard outstanding totals include issued invoices after partial payments,
   excluding drafts and paid invoices. `outstandingTotal` uses the current company
   currency; `outstandingByCurrency` reports each currency separately.

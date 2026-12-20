@@ -29,10 +29,14 @@ export default function InvoiceDetail({
   invoice,
   customers,
   settings,
+  printLanguage,
+  originalOnly,
 }: {
   invoice: Invoice;
   customers: Customer[];
   settings: Settings | null;
+  printLanguage: 'en' | 'bg';
+  originalOnly: boolean;
 }) {
   const method = invoice.paymentMethod;
   const customer = customerFor(invoice, customers);
@@ -43,7 +47,21 @@ export default function InvoiceDetail({
       : null);
   return (
     <>
-      <PrintInvoice invoice={invoice} customers={customers} settings={settings} />
+      <PrintInvoice
+        invoice={invoice}
+        customers={customers}
+        settings={settings}
+        language={printLanguage}
+      />
+      {!originalOnly && (
+        <PrintInvoice
+          invoice={invoice}
+          customers={customers}
+          settings={settings}
+          language={printLanguage}
+          copy
+        />
+      )}
       <div className="detail-screen">
         <div className="detail-meta">
           <span>

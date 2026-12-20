@@ -1,4 +1,5 @@
 import { customerFor } from '../lib/format';
+import { bulgarianAmountWords } from '../lib/bulgarian-words';
 import type { Customer, Invoice, Settings } from '../lib/types';
 
 const small = [
@@ -57,11 +58,20 @@ export default function PrintInvoice({
   invoice,
   customers,
   settings,
+  language = 'en',
+  copy = false,
 }: {
   invoice: Invoice;
   customers: Customer[];
   settings: Settings | null;
+  language?: 'en' | 'bg';
+  copy?: boolean;
 }) {
+  const bg = language === 'bg';
+  const label = (english: string, bulgarian: string) => (bg ? bulgarian : english);
+  const translated = (
+    text: { en?: string | null | undefined; bg?: string | null | undefined } | null | undefined,
+  ) => (bg && text?.bg?.trim() ? text.bg : text?.en) || '';
   const customer = customerFor(invoice, customers);
   const company =
     invoice.company ??
@@ -73,21 +83,25 @@ export default function PrintInvoice({
         }
       : null);
   const parties = [
-    { label: 'CUSTOMER', party: customer },
-    { label: 'SUPPLIER', party: company },
+    { label: label('CUSTOMER', 'ПОЛУЧАТЕЛ'), party: customer },
+    { label: label('SUPPLIER', 'ДОСТАВЧИК'), party: company },
   ];
   return (
-    <article className="print-invoice">
+    <article className={`print-invoice${copy ? ' print-copy' : ''}`} lang={language}>
       <div className="print-parties">
-        {parties.map(({ label, party }) => (
-          <section key={label}>
-            <h2>{label}</h2>
+        {parties.map(({ label: partyLabel, party }) => (
+          <section key={partyLabel}>
+            <h2>{partyLabel}</h2>
             <div className="print-party-content">
-              <strong>{party?.name.en || (label === 'CUSTOMER' ? invoice.customerId : '')}</strong>
-              {party?.address?.en && <div className="print-address">{party.address.en}</div>}
+              <strong>
+                {translated(party?.name) || (party === customer ? invoice.customerId : '')}
+              </strong>
+              {translated(party?.address) && (
+                <div className="print-address">{translated(party?.address)}</div>
+              )}
               {party?.number && (
                 <div>
-                  <strong>Company reg. number:</strong> {party.number}
+                  <strong>{label('Company reg. number:', 'ЕИК/Булстат:')}</strong> {party.number}
                 </div>
               )}
             </div>
@@ -96,15 +110,27 @@ export default function PrintInvoice({
       </div>
       <div className="print-title">
         <div>
-          <strong>INVOICE №</strong> {invoice.invoiceNumber || 'DRAFT'}
+          <strong>{label('INVOICE №', 'ФАКТУРА №')}</strong>{' '}
+          {invoice.invoiceNumber || label('DRAFT', 'ЧЕРНОВА')}
         </div>
-        <strong>{invoice.status === 'draft' ? 'DRAFT' : 'ORIGINAL'}</strong>
+        <strong>
+          {invoice.status === 'draft'
+            ? copy
+              ? label('DRAFT COPY', 'ЧЕРНОВА · КОПИЕ')
+              : label('DRAFT ORIGINAL', 'ЧЕРНОВА · ОРИГИНАЛ')
+            : copy
+              ? label('COPY', 'КОПИЕ')
+              : label('ORIGINAL', 'ОРИГИНАЛ')}
+        </strong>
       </div>
       <div className="print-dates">
-        <span>Issue date: {invoice.issueDate && <strong>{date(invoice.issueDate)}</strong>}</span>
+        <span>
+          {label('Issue date:', 'Дата на издаване:')}{' '}
+          {invoice.issueDate && <strong>{date(invoice.issueDate)}</strong>}
+        </span>
         {invoice.dueDate && (
           <span>
-            Due date: <strong>{date(invoice.dueDate)}</strong>
+            {label('Due date:', 'Падеж:')} <strong>{date(invoice.dueDate)}</strong>
           </span>
         )}
       </div>
@@ -112,24 +138,24 @@ export default function PrintInvoice({
         <thead>
           <tr>
             <th aria-label="Line number"></th>
-            <th>Item</th>
-            <th>Quantity</th>
-            <th>Unit Price</th>
-            <th>Line total</th>
+            <th>{label('Item', 'Артикул')}</th>
+            <th>{label('Quantity', 'Количество')}</th>
+            <th>{label('Unit Price', 'Ед. цена')}</th>
+            <th>{label('Line total', 'Стойност')}</th>
           </tr>
         </thead>
         <tbody>
           {invoice.items.map((item, index) => (
             <tr key={item.id}>
               <td>{index + 1}.</td>
-              <td>{item.description.en}</td>
+              <td>{translated(item.description)}</td>
               <td>
                 {Number(item.quantity.toFixed(6)).toFixed(
                   item.quantity % 1
                     ? Math.max(2, (String(item.quantity).split('.')[1] || '').length)
                     : 2,
                 )}{' '}
-                pcs.
+                {label('pcs.', 'бр.')}
               </td>
               <td>{amount(item.unitPrice, invoice.currency)}</td>
               <td>{amount(item.subtotal, invoice.currency)}</td>
@@ -139,35 +165,47 @@ export default function PrintInvoice({
       </table>
       <div className="print-bottom">
         <div>
-          <div>Amount in words:</div>
+          <div>{label('Amount in words:', 'Словом:')}</div>
           <div className="print-shade print-words">
-            {amountWords(invoice.total, invoice.currency)}
+            {bg
+              ? bulgarianAmountWords(invoice.total, invoice.currency)
+              : amountWords(invoice.total, invoice.currency)}
           </div>
           {invoice.tax === 0 && (
             <>
-              <div>Reason for non-charge of VAT:</div>
-              <div className="print-shade print-words">Art. 113, para. 9 of the VAT Act</div>
+              <div>
+                {label('Reason for non-charge of VAT:', 'Основание за неначисляване на ДДС:')}
+              </div>
+              <div className="print-shade print-words">
+                {label('Art. 113, para. 9 of the VAT Act', 'чл.113 ал.9 от ЗДДС')}
+              </div>
             </>
           )}
           {invoice.notes && (
             <>
-              <div>Notes:</div>
+              <div>{label('Notes:', 'Бележки:')}</div>
               <div className="print-shade print-notes">{invoice.notes}</div>
             </>
           )}
           {invoice.paymentMethod && (
             <div className="print-payment">
               <div>
-                Payment Method:
+                {label('Payment Method:', 'Начин на плащане:')}
                 <br />
                 <strong className="print-shade">
-                  {invoice.paymentMethod.type === 'cash' ? 'cash' : 'bank transfer'}
+                  {invoice.paymentMethod.type === 'cash'
+                    ? label('cash', 'в брой')
+                    : label('bank transfer', 'по банков път')}
                 </strong>
               </div>
               {invoice.paymentMethod.type === 'bankTransfer' && (
                 <div className="print-bank">
-                  <strong>Bank:</strong>
-                  <span>{invoice.paymentMethod.bank}</span>
+                  <strong>{label('Bank:', 'Банка:')}</strong>
+                  <span>
+                    {bg && invoice.paymentMethod.bankBg?.trim()
+                      ? invoice.paymentMethod.bankBg
+                      : invoice.paymentMethod.bank}
+                  </span>
                   <strong>IBAN:</strong>
                   <span>{invoice.paymentMethod.iban}</span>
                   <strong>BIC/SWIFT:</strong>
@@ -178,20 +216,29 @@ export default function PrintInvoice({
           )}
         </div>
         <div className="print-totals">
-          <span>VAT base:</span>
+          <span>{label('VAT base:', 'Данъчна основа:')}</span>
           <strong>{amount(invoice.subtotal, invoice.currency)}</strong>
-          <span>VAT amount:</span>
+          {bg &&
+            invoice.items.length > 0 &&
+            invoice.items.every((item) => item.taxRate === invoice.items[0]?.taxRate) && (
+              <>
+                {' '}
+                <span>Процент ДДС:</span>
+                <strong>{invoice.items[0]?.taxRate} %</strong>
+              </>
+            )}
+          <span>{label('VAT amount:', 'Начислен ДДС:')}</span>
           <strong>{amount(invoice.tax, invoice.currency)}</strong>
-          <span>Total due:</span>
+          <span>{label('Total due:', 'Сума за плащане:')}</span>
           <strong>{amount(invoice.total, invoice.currency)}</strong>
         </div>
       </div>
       <div className="print-signatures">
         <div>
-          Received by: <strong>{customer?.name.en}</strong>
+          {label('Received by:', 'Получател:')} <strong>{translated(customer?.name)}</strong>
         </div>
         <div>
-          Issued by: <strong>{company?.name.en}</strong>
+          {label('Issued by:', 'Съставил:')} <strong>{translated(company?.name)}</strong>
         </div>
       </div>
     </article>

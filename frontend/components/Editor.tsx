@@ -1,16 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { SubmitEvent } from 'react';
 import { api } from '../lib/api';
 import { errorMessage, totalFor } from '../lib/format';
+import { printInvoice } from '../lib/print';
 import type { Customer, Invoice, InvoiceDraft, Product, Settings } from '../lib/types';
 import { readAddress } from './AddressFields';
 import CustomerFields from './CustomerFields';
 import InvoiceDetail from './InvoiceDetail';
 import InvoiceFields, { emptyDraft, today } from './InvoiceFields';
 
+export type InvoiceAction = 'issue' | 'print' | 'print-bg' | 'print-original' | 'delete';
 export type EditorMode = 'invoice' | 'customer' | Invoice | Customer;
 type Props = {
   initial: EditorMode;
+  initialAction?: InvoiceAction | undefined;
   customers: Customer[];
   products: Product[];
   settings: Settings | null;
@@ -21,6 +25,7 @@ type Props = {
 };
 export default function Editor({
   initial,
+  initialAction,
   products,
   customers,
   settings,
@@ -33,7 +38,13 @@ export default function Editor({
   const invoice = typeof initial === 'object' && 'status' in initial ? initial : undefined;
   const customer = typeof initial === 'object' && 'name' in initial ? initial : undefined;
   const [mode, setMode] = useState<'customer' | 'invoice' | 'detail' | 'issue' | 'delete'>(
-    invoice ? 'detail' : customer || initial === 'customer' ? 'customer' : 'invoice',
+    invoice
+      ? initialAction === 'issue' || initialAction === 'delete'
+        ? initialAction
+        : 'detail'
+      : customer || initial === 'customer'
+        ? 'customer'
+        : 'invoice',
   );
   const method = invoice?.paymentMethod;
   const [initialDraft] = useState<InvoiceDraft>(() =>
@@ -64,6 +75,10 @@ export default function Editor({
       : emptyDraft(settings?.paymentMethods.defaultId ?? 'cash'),
   );
   const [draft, setDraft] = useState(initialDraft);
+  const [printLanguage, setPrintLanguage] = useState<'en' | 'bg'>(
+    initialAction === 'print-bg' ? 'bg' : 'en',
+  );
+  const [originalOnly, setOriginalOnly] = useState(initialAction === 'print-original');
   const [returnToInvoice, setReturnToInvoice] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -81,7 +96,29 @@ export default function Editor({
         : 'Add customer';
   useEffect(() => {
     dialog.current?.showModal();
-  }, []);
+    if (
+      initialAction === 'print' ||
+      initialAction === 'print-bg' ||
+      initialAction === 'print-original'
+    ) {
+      if (invoice) {
+        printInvoice(
+          invoice,
+          initialAction === 'print-bg' ? 'bg' : 'en',
+          initialAction === 'print-original',
+        );
+      }
+    }
+  }, [initialAction, invoice]);
+  function print(language: 'en' | 'bg', single = false) {
+    flushSync(() => {
+      setPrintLanguage(language);
+      setOriginalOnly(single);
+    });
+    if (invoice) {
+      printInvoice(invoice, language, single);
+    }
+  }
   function close() {
     if (saving) {
       return;
@@ -241,7 +278,13 @@ export default function Editor({
         </div>
         <fieldset className="form-fields" disabled={saving}>
           {detail && invoice ? (
-            <InvoiceDetail invoice={invoice} customers={customers} settings={settings} />
+            <InvoiceDetail
+              invoice={invoice}
+              customers={customers}
+              settings={settings}
+              printLanguage={printLanguage}
+              originalOnly={originalOnly}
+            />
           ) : mode === 'customer' ? (
             <CustomerFields customer={customer} />
           ) : (
@@ -309,8 +352,14 @@ export default function Editor({
               </button>
               {detail && (
                 <>
-                  <button className="button" type="button" onClick={() => window.print()}>
+                  <button className="button" type="button" onClick={() => print('en')}>
                     Print / save PDF
+                  </button>
+                  <button className="button" type="button" onClick={() => print('bg')}>
+                    Print / save PDF · BG
+                  </button>
+                  <button className="button" type="button" onClick={() => print('en', true)}>
+                    Print / save PDF · EN original only
                   </button>
                   {invoice?.paidTotal === 0 && (
                     <button className="button" type="button" onClick={() => setMode('delete')}>

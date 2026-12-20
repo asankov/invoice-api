@@ -110,9 +110,33 @@ it('persists English-only company setup, an inline customer, and a rounded draft
   expect(screen.getByText('Тестова банка')).toBeTruthy();
   expect(screen.queryByText(/Operating account/)).toBeNull();
   expect(invoices[0].paymentMethod).not.toHaveProperty('nickname');
-  const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+  const printTitles: string[] = [];
+  const print = vi.spyOn(window, 'print').mockImplementation(() => {
+    printTitles.push(document.title);
+    window.dispatchEvent(new window.Event('afterprint'));
+  });
   await userEvent.click(screen.getByRole('button', { name: 'Print / save PDF' }));
   expect(print).toHaveBeenCalledOnce();
+  await userEvent.click(screen.getByRole('button', { name: 'Print / save PDF · BG' }));
+  expect(print).toHaveBeenCalledTimes(2);
+  expect(document.querySelectorAll('.print-invoice[lang=bg]')).toHaveLength(2);
+  expect(screen.getByText('ЧЕРНОВА · ОРИГИНАЛ')).toBeTruthy();
+  expect(screen.getByText('ЧЕРНОВА · КОПИЕ')).toBeTruthy();
+  await userEvent.click(screen.getByRole('button', { name: 'Print / save PDF' }));
+  expect(document.querySelectorAll('.print-invoice[lang=en]')).toHaveLength(2);
+  expect(screen.getByText('DRAFT ORIGINAL')).toBeTruthy();
+  expect(screen.getByText('DRAFT COPY')).toBeTruthy();
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Print / save PDF · EN original only' }),
+  );
+  expect(print).toHaveBeenCalledTimes(4);
+  expect(document.querySelectorAll('.print-invoice[lang=en]')).toHaveLength(1);
+  expect(screen.getByText('DRAFT ORIGINAL')).toBeTruthy();
+  expect(screen.queryByText('DRAFT COPY')).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Print / save PDF' }));
+  expect(document.querySelectorAll('.print-invoice[lang=en]')).toHaveLength(2);
+  expect(printTitles).toEqual(['001-en-both', '001-bg-both', '001-en-both', '001', '001-en-both']);
+  expect(document.title).toBe('Ledger — Invoices');
 });
 
 it('edits a customer and draft, then locks the issued invoice', async () => {
@@ -167,22 +191,53 @@ it('edits a customer and draft, then locks the issued invoice', async () => {
   expect(within(screen.getByRole('dialog')).getByText('€120.00')).toBeTruthy();
   await click('Save changes');
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  await click(number);
-  await click('Issue invoice');
+  await click(`Issue invoice ${number}`);
   await click('Cancel');
   await click('Issue invoice');
   await click('Confirm issue');
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  expect(screen.getByText('issued')).toBeTruthy();
+  const status = screen.getByRole('button', { name: `Status of invoice ${number}` });
+  expect(status.textContent).toBe('ISSUED');
+  await userEvent.click(status);
+  await userEvent.click(screen.getByRole('menuitemradio', { name: 'PAID' }));
+  expect(screen.getByText('This records a payment of €120.00.')).toBeTruthy();
+  await click('Confirm change');
+  await waitFor(() => expect(status.textContent).toBe('PAID'));
+  await userEvent.click(status);
+  await userEvent.click(screen.getByRole('menuitemradio', { name: 'ISSUED' }));
+  expect(
+    screen.getByText('This will permanently remove the recorded payments totaling €120.00.'),
+  ).toBeTruthy();
+  await click('Cancel');
+  expect(status.textContent).toBe('PAID');
+  await userEvent.click(status);
+  await userEvent.click(screen.getByRole('menuitemradio', { name: 'ISSUED' }));
+  await click('Confirm change');
+  await waitFor(() => expect(status.textContent).toBe('ISSUED'));
   view.unmount();
   render(<Dashboard />);
-  await click(number);
+  const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+  await click(`Print invoice ${number}`);
+  expect(print).toHaveBeenCalledOnce();
+  expect(screen.getByText('ORIGINAL')).toBeTruthy();
+  expect(screen.getByText('COPY')).toBeTruthy();
   const detail = within(screen.getByRole('dialog'));
   expect(detail.getByText('Renamed', { selector: '.detail-screen strong' })).toBeTruthy();
   expect(detail.getByText('€120.00', { selector: 'strong' })).toBeTruthy();
   expect(detail.queryByRole('button', { name: 'Edit draft' })).toBeNull();
   expect(detail.queryByRole('button', { name: 'Issue invoice' })).toBeNull();
-  await click('Delete invoice');
+  await click('Close');
+  await click(`Print original invoice ${number} in English`);
+  expect(print).toHaveBeenCalledTimes(2);
+  expect(screen.getByText('ORIGINAL')).toBeTruthy();
+  expect(screen.queryByText('COPY')).toBeNull();
+  await click('Close');
+  await click(`Print invoice ${number} in Bulgarian`);
+  expect(print).toHaveBeenCalledTimes(3);
+  expect(screen.getByText('ОРИГИНАЛ')).toBeTruthy();
+  expect(screen.getByText('КОПИЕ')).toBeTruthy();
+  await click('Close');
+  await click(`Delete invoice ${number}`);
   await click('Cancel');
   await click('Delete invoice');
   await click('Confirm deletion');

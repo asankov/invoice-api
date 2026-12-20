@@ -662,6 +662,76 @@ export async function issueInvoice(db: D1Database, id: string) {
   }
   return getInvoice(db, id);
 }
+export async function changeInvoiceStatus(
+  db: D1Database,
+  id: string,
+  status: 'draft' | 'issued' | 'paid',
+  revision: number,
+) {
+  const current = await getInvoice(db, id);
+  if (current.revision !== revision || current.status === status) {
+    fail(409, 'Invoice changed during this request; reload and retry');
+  }
+  const token = crypto.randomUUID();
+  const forward = current.status === 'draft' && status !== 'draft';
+  const removePayments = status === 'draft' || (current.status === 'paid' && status === 'issued');
+  const result = await db.batch([
+    db
+      .prepare(
+        `UPDATE invoice_sequence SET next_number = next_number + 1 WHERE id = 1 AND next_number <= ${MAX_INVOICE_NUMBER}
+      AND ? = 1 AND EXISTS (SELECT 1 FROM invoices WHERE id = ? AND revision = ? AND status = 'draft' AND invoice_number IS NULL)
+      AND EXISTS (SELECT 1 FROM settings WHERE id = 1) AND EXISTS (SELECT 1 FROM invoice_items WHERE invoice_id = ?)`,
+      )
+      .bind(forward ? 1 : 0, id, revision, id),
+    db
+      .prepare(
+        `UPDATE invoices SET
+      invoice_number = CASE WHEN ? = 1 THEN COALESCE(invoice_number, printf('%010d', (SELECT next_number - 1 FROM invoice_sequence WHERE id = 1))) ELSE invoice_number END,
+      issue_date = CASE WHEN ? = 1 THEN COALESCE(issue_date, date('now')) ELSE issue_date END,
+      customer_name_bg = CASE WHEN ? = 1 THEN (SELECT name_bg FROM customers WHERE id = customer_id) ELSE customer_name_bg END,
+      customer_name_en = CASE WHEN ? = 1 THEN (SELECT name_en FROM customers WHERE id = customer_id) ELSE customer_name_en END,
+      customer_address_bg = CASE WHEN ? = 1 THEN (SELECT address_bg FROM customers WHERE id = customer_id) ELSE customer_address_bg END,
+      customer_address_en = CASE WHEN ? = 1 THEN (SELECT address_en FROM customers WHERE id = customer_id) ELSE customer_address_en END,
+      customer_number = CASE WHEN ? = 1 THEN (SELECT number FROM customers WHERE id = customer_id) ELSE customer_number END,
+      company_name_bg = CASE WHEN ? = 1 THEN (SELECT company_name_bg FROM settings WHERE id = 1) ELSE company_name_bg END,
+      company_name_en = CASE WHEN ? = 1 THEN (SELECT company_name_en FROM settings WHERE id = 1) ELSE company_name_en END,
+      company_address_bg = CASE WHEN ? = 1 THEN (SELECT company_address_bg FROM settings WHERE id = 1) ELSE company_address_bg END,
+      company_address_en = CASE WHEN ? = 1 THEN (SELECT company_address_en FROM settings WHERE id = 1) ELSE company_address_en END,
+      company_number = CASE WHEN ? = 1 THEN (SELECT company_number FROM settings WHERE id = 1) ELSE company_number END,
+      status = ?, mutation_token = ?, revision = revision + 1, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND revision = ? AND status = ?
+      AND (? = 0 OR ((invoice_number IS NOT NULL OR changes() = 1) AND EXISTS (SELECT 1 FROM settings WHERE id = 1) AND EXISTS (SELECT 1 FROM invoice_items WHERE invoice_id = ?)))`,
+      )
+      .bind(
+        ...Array(12).fill(forward ? 1 : 0),
+        status,
+        token,
+        id,
+        revision,
+        current.status,
+        forward ? 1 : 0,
+        id,
+      ),
+    db
+      .prepare(
+        `DELETE FROM payments WHERE invoice_id = ? AND ? = 1
+      AND EXISTS (SELECT 1 FROM invoices WHERE id = ? AND mutation_token = ?)`,
+      )
+      .bind(id, removePayments ? 1 : 0, id, token),
+    db
+      .prepare(
+        `INSERT INTO payments (id, invoice_id, amount_minor, paid_at, reference)
+      SELECT ?, id, total_minor - COALESCE((SELECT SUM(amount_minor) FROM payments WHERE invoice_id = invoices.id), 0), CURRENT_TIMESTAMP, NULL
+      FROM invoices WHERE id = ? AND mutation_token = ? AND ? = 'paid'
+      AND total_minor > COALESCE((SELECT SUM(amount_minor) FROM payments WHERE invoice_id = invoices.id), 0)`,
+      )
+      .bind(crypto.randomUUID(), id, token, status),
+  ]);
+  if (!result[1]!.meta.changes) {
+    fail(409, 'Invoice changed or cannot be issued; reload and retry');
+  }
+  return getInvoice(db, id);
+}
 export async function createPayment(
   db: D1Database,
   id: string,

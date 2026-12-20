@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { customerName, money } from '../lib/format';
+import StatusMenu from './StatusMenu';
 import type { Customer, Invoice } from '../lib/types';
 
 type Props = {
@@ -7,8 +8,20 @@ type Props = {
   invoices: Invoice[];
   customers: Customer[];
   onOpen: (record: Invoice | Customer) => void;
+  onAction: (
+    invoice: Invoice,
+    action: 'issue' | 'print' | 'print-bg' | 'print-original' | 'delete',
+  ) => void;
+  onStatusChange: (invoice: Invoice, status: Invoice['status']) => void;
 };
-export default function Records({ page, invoices, customers, onOpen }: Props) {
+export default function Records({
+  page,
+  invoices,
+  customers,
+  onOpen,
+  onAction,
+  onStatusChange,
+}: Props) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const invoicesPage = page === 'invoices';
@@ -77,6 +90,9 @@ export default function Records({ page, invoices, customers, onOpen }: Props) {
                 <th scope="col" className="amount">
                   Amount
                 </th>
+                <th scope="col" className="row-actions-heading">
+                  Actions
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -90,13 +106,84 @@ export default function Records({ page, invoices, customers, onOpen }: Props) {
                   </td>
                   <td>{customerName(invoice, customers)}</td>
                   <td>
-                    <span className={`status ${invoice.status}`}>{invoice.status}</span>
+                    <StatusMenu invoice={invoice} onChange={onStatusChange} />
                   </td>
                   <td>
                     {invoice.items.length} {invoice.items.length === 1 ? 'item' : 'items'}
                   </td>
                   <td className="amount">
                     <strong>{money(invoice.total, invoice.currency)}</strong>
+                  </td>
+                  <td className="row-actions-cell">
+                    <div className="row-actions">
+                      {invoice.status === 'draft' ? (
+                        <button
+                          type="button"
+                          className="row-action issue-action"
+                          aria-label={`Issue invoice ${invoice.invoiceNumber || invoice.id}`}
+                          title="Issue invoice"
+                          onClick={() => onAction(invoice, 'issue')}
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="m5 12 4 4L19 6" />
+                          </svg>
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="row-action print-action"
+                            aria-label={`Print invoice ${invoice.invoiceNumber || invoice.id}`}
+                            title="Print invoice"
+                            onClick={() => onAction(invoice, 'print')}
+                          >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="M7 8V3h10v5M7 17H4V9h16v8h-3M7 14h10v7H7zM17 11h.01" />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            className="row-action print-action print-bg-action"
+                            aria-label={`Print original invoice ${invoice.invoiceNumber || invoice.id} in English`}
+                            title="Print English original only"
+                            onClick={() => onAction(invoice, 'print-original')}
+                          >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="M7 8V3h10v5M7 17H4V9h16v8h-3M7 14h10v7H7zM17 11h.01" />
+                            </svg>
+                            1
+                          </button>
+                          <button
+                            type="button"
+                            className="row-action print-action print-bg-action"
+                            aria-label={`Print invoice ${invoice.invoiceNumber || invoice.id} in Bulgarian`}
+                            title="Print invoice in Bulgarian"
+                            onClick={() => onAction(invoice, 'print-bg')}
+                          >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="M7 8V3h10v5M7 17H4V9h16v8h-3M7 14h10v7H7zM17 11h.01" />
+                            </svg>
+                            BG
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        className="row-action delete-action"
+                        aria-label={`Delete invoice ${invoice.invoiceNumber || invoice.id}`}
+                        title={
+                          invoice.paidTotal > 0
+                            ? 'Invoices with recorded payments cannot be deleted'
+                            : 'Delete invoice'
+                        }
+                        disabled={invoice.paidTotal > 0}
+                        onClick={() => onAction(invoice, 'delete')}
+                      >
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M4 7h16M9 7V4h6v3m-9 0 1 13h10l1-13M10 11v5m4-5v5" />
+                        </svg>
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
