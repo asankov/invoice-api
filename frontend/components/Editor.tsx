@@ -5,7 +5,6 @@ import { errorMessage, totalFor } from '../lib/format';
 import type { Customer, Invoice, InvoiceDraft, Product, Settings } from '../lib/types';
 import { readAddress } from './AddressFields';
 import CustomerFields from './CustomerFields';
-import LanguageSwitch, { type Language } from './LanguageSwitch';
 import InvoiceDetail from './InvoiceDetail';
 import InvoiceFields, { emptyDraft } from './InvoiceFields';
 
@@ -36,7 +35,6 @@ export default function Editor({
   const [mode, setMode] = useState<'customer' | 'invoice' | 'detail' | 'issue' | 'delete'>(
     invoice ? 'detail' : customer || initial === 'customer' ? 'customer' : 'invoice',
   );
-  const [language, setLanguage] = useState<Language>('en');
   const method = invoice?.paymentMethod;
   const [initialDraft] = useState<InvoiceDraft>(() =>
     invoice
@@ -128,7 +126,6 @@ export default function Editor({
       if (mode === 'customer') {
         const name = { en: value('name-en'), bg: value('name-bg') };
         if (!name.en) {
-          setLanguage('en');
           throw new Error('Please enter the English name.');
         }
         const input = {
@@ -166,7 +163,6 @@ export default function Editor({
               item.unitPrice < 0,
           )
         ) {
-          setLanguage('en');
           throw new Error(
             'Complete every item with an English description, a positive quantity, and a valid price.',
           );
@@ -241,15 +237,13 @@ export default function Editor({
           </button>
         </div>
         <fieldset className="form-fields" disabled={saving}>
-          {!detail && <LanguageSwitch language={language} onChange={setLanguage} />}
           {detail && invoice ? (
             <InvoiceDetail invoice={invoice} customers={customers} settings={settings} />
           ) : mode === 'customer' ? (
-            <CustomerFields customer={customer} language={language} />
+            <CustomerFields customer={customer} />
           ) : (
             <InvoiceFields
               invoiceCurrency={invoice?.currency}
-              language={language}
               draft={draft}
               products={products}
               customers={customers}
@@ -258,7 +252,6 @@ export default function Editor({
               onCustomer={() => {
                 setReturnToInvoice(true);
                 setMode('customer');
-                setLanguage('en');
                 setError('');
               }}
             />

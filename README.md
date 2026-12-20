@@ -35,10 +35,9 @@ infrastructure changes before the application deploys.
 
 The UI lists invoices with search and status filters, shows invoice details, and
 provides forms for creating and editing draft invoices and customers. Invoice totals
-are calculated from line items. Names and item descriptions support English and
-Bulgarian, with an EN/BG flag switch showing one language at a time and preserving
-entries between switches. English names and descriptions are required; all Bulgarian translations
-and customer addresses are optional.
+are calculated from line items. Names, addresses, and item descriptions
+show English above an optional Bulgarian translation. English names and
+descriptions are required. Addresses are optional in both languages.
 
 API writes persist to D1 and return stable UUIDs. When company settings are missing,
 the UI still loads invoices and customers and offers **Set up company**. Open
