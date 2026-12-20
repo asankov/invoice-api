@@ -213,6 +213,15 @@ it('creates a bilingual product, edits its price and uses the selected currency 
   await userEvent.type(screen.getByLabelText(/Price · USD/), '12');
   await userEvent.click(screen.getByRole('button', { name: 'Save product' }));
   await userEvent.click(await screen.findByRole('button', { name: 'Consulting' }));
+  const name = within(screen.getByRole('group', { name: 'Name' }));
+  expect(name.getByLabelText('Name · English')).toMatchObject({
+    value: 'Consulting',
+    required: true,
+  });
+  expect(name.getByLabelText(/Name · Bulgarian/)).toMatchObject({
+    value: 'Консултация',
+    required: false,
+  });
   fireEvent.change(screen.getByLabelText(/Price · USD/), { target: { value: '13' } });
   await userEvent.click(screen.getByRole('button', { name: 'Save product' }));
   await screen.findByText('$13.00');
