@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { api } from '../lib/api';
 import { errorMessage, money } from '../lib/format';
 import type { Product } from '../lib/types';
+import BilingualField from './BilingualField';
 import Field from './Field';
 
 export function ProductTable({
@@ -63,7 +64,8 @@ export function ProductDialog({
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const en = String(data.get('en')).trim();
+    const en = String(data.get('name-en')).trim();
+    const bg = String(data.get('name-bg')).trim() || null;
     const prices = (['EUR', 'USD'] as const).flatMap((currency) => {
       const value = data.get(currency);
       return value ? [{ currency, price: Number(value) }] : [];
@@ -75,12 +77,7 @@ export function ProductDialog({
     setSaving(true);
     setError('');
     try {
-      onSave(
-        await api.saveProduct(
-          { name: { en, bg: String(data.get('bg')).trim() || null }, prices },
-          product?.id,
-        ),
-      );
+      onSave(await api.saveProduct({ name: { en, bg }, prices }, product?.id));
     } catch (error) {
       setError(errorMessage(error));
       setSaving(false);
@@ -102,13 +99,11 @@ export function ProductDialog({
           <h2 id="product-heading">{product ? 'Edit product' : 'Add product'}</h2>
         </div>
         <fieldset className="form-fields" disabled={saving}>
-          <Field label="Name · English" name="en" defaultValue={product?.name.en} />
-          <Field
-            label="Name · Bulgarian"
-            name="bg"
-            lang="bg"
-            required={false}
-            defaultValue={product?.name.bg ?? ''}
+          <BilingualField
+            label="Name"
+            name="name"
+            defaultValue={product?.name}
+            placeholder={{ en: 'Product name', bg: 'Име на продукта' }}
           />
           <p className="form-note">Enter a price in at least one currency.</p>
           <div className="field-grid">
