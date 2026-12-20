@@ -18,7 +18,7 @@ const titles = {
   products: 'Products',
   invoices: 'Invoices',
   customers: 'Customers',
-  settings: 'Company settings',
+  settings: 'Settings',
 };
 function currentPage(): Page {
   if (location.hash === '#products') {
@@ -85,7 +85,7 @@ export default function Dashboard() {
         <nav aria-label="Main navigation">
           {(['invoices', 'customers', 'products', 'settings'] as const).map((name) => (
             <a key={name} href={`#${name}`} aria-current={page === name ? 'page' : undefined}>
-              {name === 'settings' ? 'Settings' : titles[name]}
+              titles[name]
             </a>
           ))}
         </nav>
