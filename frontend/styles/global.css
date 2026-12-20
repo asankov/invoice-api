@@ -323,7 +323,7 @@ dialog::backdrop {
   background: #0005;
   backdrop-filter: blur(3px);
 }
-#editor-form {
+dialog > form {
   padding: 30px;
 }
 .dialog-heading {
@@ -629,7 +629,7 @@ h2 {
     width: max-content;
     text-align: center;
   }
-  #editor-form {
+  dialog > form {
     padding: 20px;
   }
   .field-grid {
