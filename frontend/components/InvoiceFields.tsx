@@ -195,7 +195,6 @@ export default function InvoiceFields({
               min="0"
               max="10000000000"
               step="0.01"
-              readOnly={Boolean(item.productId)}
               value={Number.isNaN(item.unitPrice) ? '' : item.unitPrice}
               onChange={(event) => update(index, { unitPrice: event.target.valueAsNumber })}
               placeholder="0.00"

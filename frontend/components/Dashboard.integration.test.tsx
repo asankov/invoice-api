@@ -241,6 +241,7 @@ it('creates a bilingual product, edits its price and uses the selected currency 
   expect((screen.getByLabelText('Unit price · EUR') as HTMLInputElement).value).toBe('10');
   await userEvent.selectOptions(screen.getByLabelText('Invoice currency'), 'USD');
   expect((screen.getByLabelText('Unit price · USD') as HTMLInputElement).value).toBe('13');
+  fireEvent.change(screen.getByLabelText('Unit price · USD'), { target: { value: '9.5' } });
   await userEvent.click(screen.getByRole('button', { name: 'Create invoice' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   const { invoices } = await (await fetch('/api/invoices')).json();
@@ -249,8 +250,10 @@ it('creates a bilingual product, edits its price and uses the selected currency 
   );
   expect(draft.products[0]).toMatchObject({
     productId: expect.any(String),
-    price: 13,
+    price: 9.5,
     currency: 'USD',
     name: { en: 'Consulting', bg: 'Консултация' },
   });
+  const { product } = await (await fetch(`/api/products/${draft.products[0].productId}`)).json();
+  expect(product.prices).toEqual(expect.arrayContaining([{ currency: 'USD', price: 13 }]));
 });

@@ -8,7 +8,7 @@ export type InvoiceRequest = {
   paymentMethodId: string;
   currency?: ProductCurrency | undefined;
   products: (
-    | { productId: string; quantity: number }
+    | { productId: string; price: number; quantity: number }
     | { name: { en: string; bg: string }; price: number; quantity: number }
   )[];
 };

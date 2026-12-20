@@ -180,7 +180,7 @@ export default function Editor({
                 (settings?.currency === 'USD' ? ('USD' as const) : ('EUR' as const)),
               products: body.items.map((item) =>
                 item.productId
-                  ? { productId: item.productId, quantity: item.quantity }
+                  ? { productId: item.productId, price: item.unitPrice, quantity: item.quantity }
                   : { name: item.description, price: item.unitPrice, quantity: item.quantity },
               ),
             }
