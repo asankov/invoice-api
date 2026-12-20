@@ -153,6 +153,16 @@ export default function Dashboard() {
                 : 'Customer added.',
             );
           }}
+          onDelete={(id) => {
+            setWorkspace(
+              (current) =>
+                current && {
+                  ...current,
+                  invoices: current.invoices.filter((invoice) => invoice.id !== id),
+                },
+            );
+            setToast('Invoice deleted.');
+          }}
           onInvoice={(invoice) => {
             setWorkspace(
               (current) =>

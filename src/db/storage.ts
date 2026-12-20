@@ -50,7 +50,14 @@ const paymentMethodsQuery = 'SELECT * FROM payment_methods WHERE settings_id = 1
 const settingsResult = (r: SettingsWithSequence, methods: PaymentMethodRow[]) => ({
   paymentMethods: {
     defaultId: methods.find((method) => method.is_default)?.id ?? 'cash',
-    bankTransfers: methods.map(({ id, bank, iban, bic }) => ({ id, bank, iban, bic })),
+    bankTransfers: methods.map(({ id, bank, bank_bg, nickname, iban, bic }) => ({
+      id,
+      bank,
+      iban,
+      bic,
+      ...(nickname && { nickname }),
+      ...(bank_bg && { bankBg: bank_bg }),
+    })),
   },
   nextInvoiceNumber: r.next_number,
   companyName: { bg: r.company_name_bg, en: r.company_name_en },
@@ -80,6 +87,7 @@ function invoiceResult(r: InvoiceWithPaid, items: InvoiceItemRow[]) {
               type: 'bankTransfer',
               id: r.payment_method_id,
               bank: r.payment_bank,
+              ...(r.payment_bank_bg && { bankBg: r.payment_bank_bg }),
               iban: r.payment_iban,
               bic: r.payment_bic,
             }),
@@ -263,8 +271,8 @@ export async function updateSettings(db: D1Database, input: z.infer<typeof Setti
         .bind(next, next),
     );
     const insert =
-      db.prepare(`INSERT INTO payment_methods (id, position, bank, iban, bic, is_default)
-      SELECT ?, ?, ?, ?, ?, ? WHERE ${validNumber}`);
+      db.prepare(`INSERT INTO payment_methods (id, position, bank, iban, bic, nickname, bank_bg, is_default)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ${validNumber}`);
     for (const [position, method] of bankTransfers.entries()) {
       writes.push(
         insert.bind(
@@ -273,6 +281,8 @@ export async function updateSettings(db: D1Database, input: z.infer<typeof Setti
           method.bank,
           method.iban,
           method.bic,
+          method.nickname || null,
+          method.bankBg || null,
           Number(method.id === defaultId),
           next,
           next,
@@ -282,6 +292,24 @@ export async function updateSettings(db: D1Database, input: z.infer<typeof Setti
   }
   return readSettings(db, writes);
 }
+export async function deleteInvoice(db: D1Database, id: string) {
+  const [deleted, remaining] = await db.batch([
+    db
+      .prepare(
+        `DELETE FROM invoices WHERE id = ?
+      AND NOT EXISTS (SELECT 1 FROM payments WHERE invoice_id = ?)`,
+      )
+      .bind(id, id),
+    db.prepare('SELECT id FROM invoices WHERE id = ?').bind(id),
+  ]);
+  if (!deleted!.meta.changes) {
+    if (remaining!.results.length) {
+      fail(409, 'Invoices with recorded payments cannot be deleted.');
+    }
+    fail(404, 'Invoice not found');
+  }
+}
+
 export async function getInvoice(db: D1Database, id: string) {
   const [invoices, items] = await db.batch<Record<string, unknown>>([
     db.prepare(`${invoiceSelect} WHERE i.id = ?`).bind(id),
@@ -462,14 +490,14 @@ function resolvePaymentMethod(
   if (!transfer) {
     fail(400, 'Choose an available payment method.');
   }
-  return { type: 'bankTransfer', ...transfer };
+  return PaymentMethod.parse({ type: 'bankTransfer', ...transfer });
 }
 
 function paymentColumns(method: z.infer<typeof PaymentMethod> | null) {
   if (method?.type === 'bankTransfer') {
-    return [method.id, method.bank, method.iban, method.bic];
+    return [method.id, method.bank, method.iban, method.bic, method.bankBg ?? null];
   }
-  return [method?.type ?? null, null, null, null];
+  return [method?.type ?? null, null, null, null, null];
 }
 
 export async function createInvoice(db: D1Database, input: z.infer<typeof InvoiceInput>) {
@@ -495,8 +523,8 @@ export async function createInvoice(db: D1Database, input: z.infer<typeof Invoic
   const [insert] = await db.batch([
     db
       .prepare(
-        `INSERT INTO invoices (id, customer_id, currency, due_date, notes, subtotal_minor, tax_minor, total_minor, mutation_token, payment_method_id, payment_bank, payment_iban, payment_bic, invoice_number)
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, printf('%010d', next_number) FROM invoice_sequence
+        `INSERT INTO invoices (id, customer_id, currency, due_date, notes, subtotal_minor, tax_minor, total_minor, mutation_token, payment_method_id, payment_bank, payment_iban, payment_bic, payment_bank_bg, invoice_number)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, printf('%010d', next_number) FROM invoice_sequence
       WHERE id = 1 AND next_number <= ${MAX_INVOICE_NUMBER}`,
       )
       .bind(
@@ -546,7 +574,7 @@ export async function editInvoice(db: D1Database, id: string, input: z.infer<typ
   const statements = [
     db
       .prepare(
-        `UPDATE invoices SET payment_method_id = ?, payment_bank = ?, payment_iban = ?, payment_bic = ?, customer_id = ?, due_date = ?, notes = ?, currency = ?,
+        `UPDATE invoices SET payment_method_id = ?, payment_bank = ?, payment_iban = ?, payment_bic = ?, payment_bank_bg = ?, customer_id = ?, due_date = ?, notes = ?, currency = ?,
     subtotal_minor = ?, tax_minor = ?, total_minor = ?, mutation_token = ?, revision = revision + 1, updated_at = CURRENT_TIMESTAMP
     WHERE id = ? AND status = 'draft' AND revision = ?`,
       )
