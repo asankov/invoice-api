@@ -85,7 +85,7 @@ export default function Dashboard() {
         <nav aria-label="Main navigation">
           {(['invoices', 'customers', 'products', 'settings'] as const).map((name) => (
             <a key={name} href={`#${name}`} aria-current={page === name ? 'page' : undefined}>
-              titles[name]
+              {titles[name]}
             </a>
           ))}
         </nav>
