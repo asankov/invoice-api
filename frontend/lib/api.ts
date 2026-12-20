@@ -3,6 +3,8 @@ import type {
   CustomerInput,
   Invoice,
   InvoiceDraft,
+  InvoiceRequest,
+  Product,
   Settings,
   SettingsInput,
 } from './types';
@@ -52,6 +54,15 @@ async function collection<K extends string, T>(path: K): Promise<T[]> {
 }
 
 export const api = {
+  products: () => collection<'products', Product>('products'),
+  saveProduct: async (body: Pick<Product, 'name' | 'prices'>, id?: string) =>
+    (
+      await request<{ product: Product }>(
+        id ? `products/${id}` : 'products',
+        body,
+        id ? 'PATCH' : 'POST',
+      )
+    ).product,
   invoices: () => collection<'invoices', Invoice>('invoices'),
   customers: () => collection<'customers', Customer>('customers'),
   settings: async () => {
@@ -83,7 +94,7 @@ export const api = {
     ).invoice,
   editInvoice: async (
     id: string,
-    { customerId, paymentMethodId, items }: Partial<InvoiceDraft>,
+    { customerId, paymentMethodId, items, currency }: Partial<InvoiceDraft>,
   ) => {
     const products = items?.map(({ productId, description, unitPrice, quantity, taxRate }) => ({
       productId,
@@ -99,11 +110,12 @@ export const api = {
           customerId,
           paymentMethodId,
           products,
+          currency,
         },
         'PATCH',
       )
     ).invoice;
   },
-  createInvoice: async (body: InvoiceDraft) =>
+  createInvoice: async (body: InvoiceDraft | InvoiceRequest) =>
     (await request<{ invoice: Invoice }>('invoices', body)).invoice,
 };

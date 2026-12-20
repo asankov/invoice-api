@@ -1,14 +1,28 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
-import type { Customer, Invoice, Page, Settings } from '../lib/types';
+import type { Customer, Invoice, Page, Product, Settings } from '../lib/types';
 import Editor from './Editor';
 import type { EditorMode } from './Editor';
 import InvoiceSummary from './InvoiceSummary';
+import { ProductTable, ProductDialog } from './Products';
 import Records from './Records';
 import SettingsForm from './SettingsForm';
-type Workspace = { invoices: Invoice[]; customers: Customer[]; settings: Settings | null };
-const titles = { invoices: 'Invoices', customers: 'Customers', settings: 'Company settings' };
+type Workspace = {
+  products: Product[];
+  invoices: Invoice[];
+  customers: Customer[];
+  settings: Settings | null;
+};
+const titles = {
+  products: 'Products',
+  invoices: 'Invoices',
+  customers: 'Customers',
+  settings: 'Company settings',
+};
 function currentPage(): Page {
+  if (location.hash === '#products') {
+    return 'products';
+  }
   return location.hash === '#customers'
     ? 'customers'
     : location.hash === '#settings'
@@ -20,16 +34,18 @@ export default function Dashboard() {
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [error, setError] = useState(false);
   const [editor, setEditor] = useState<EditorMode | null>(null);
+  const [editingProduct, setEditingProduct] = useState<Product | 'new' | null>(null);
   const [toast, setToast] = useState('');
   const load = useCallback(async () => {
     setError(false);
     try {
-      const [invoices, customers, settings] = await Promise.all([
+      const [invoices, customers, settings, products] = await Promise.all([
         api.invoices(),
         api.customers(),
         api.settings(),
+        api.products(),
       ]);
-      setWorkspace({ invoices, customers, settings });
+      setWorkspace({ invoices, customers, settings, products });
     } catch {
       setError(true);
     }
@@ -61,7 +77,7 @@ export default function Dashboard() {
           ledger.
         </a>
         <nav aria-label="Main navigation">
-          {(['invoices', 'customers', 'settings'] as const).map((name) => (
+          {(['invoices', 'customers', 'products', 'settings'] as const).map((name) => (
             <a key={name} href={`#${name}`} aria-current={page === name ? 'page' : undefined}>
               {name === 'settings' ? 'Settings' : titles[name]}
             </a>
@@ -81,9 +97,17 @@ export default function Dashboard() {
             ) : (
               <button
                 className="button primary"
-                onClick={() => setEditor(page === 'invoices' ? 'invoice' : 'customer')}
+                onClick={() =>
+                  page === 'products'
+                    ? setEditingProduct('new')
+                    : setEditor(page === 'invoices' ? 'invoice' : 'customer')
+                }
               >
-                {page === 'invoices' ? 'New invoice' : 'Add customer'}
+                {page === 'invoices'
+                  ? 'New invoice'
+                  : page === 'products'
+                    ? 'Add product'
+                    : 'Add customer'}
               </button>
             ))}
         </div>
@@ -100,7 +124,9 @@ export default function Dashboard() {
           </div>
         ) : (
           <>
-            {page === 'settings' ? (
+            {page === 'products' ? (
+              <ProductTable products={workspace.products} onEdit={setEditingProduct} />
+            ) : page === 'settings' ? (
               <>
                 <SettingsForm
                   settings={settings}
@@ -130,9 +156,27 @@ export default function Dashboard() {
           </>
         )}
       </main>
+      {editingProduct && (
+        <ProductDialog
+          product={editingProduct === 'new' ? undefined : editingProduct}
+          onClose={() => setEditingProduct(null)}
+          onSave={(product) => {
+            setWorkspace(
+              (current) =>
+                current && {
+                  ...current,
+                  products: [product, ...current.products.filter((p) => p.id !== product.id)],
+                },
+            );
+            setEditingProduct(null);
+            setToast('Product saved.');
+          }}
+        />
+      )}
       {editor && workspace && (
         <Editor
           initial={editor}
+          products={workspace.products}
           customers={workspace.customers}
           settings={settings}
           onClose={() => setEditor(null)}

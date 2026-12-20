@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { SubmitEvent } from 'react';
 import { api } from '../lib/api';
 import { errorMessage, totalFor } from '../lib/format';
-import type { Customer, Invoice, InvoiceDraft, Settings } from '../lib/types';
+import type { Customer, Invoice, InvoiceDraft, Product, Settings } from '../lib/types';
 import { readAddress } from './AddressFields';
 import CustomerFields from './CustomerFields';
 import LanguageSwitch, { type Language } from './LanguageSwitch';
@@ -13,6 +13,7 @@ export type EditorMode = 'invoice' | 'customer' | Invoice | Customer;
 type Props = {
   initial: EditorMode;
   customers: Customer[];
+  products: Product[];
   settings: Settings | null;
   onClose: () => void;
   onCustomer: (customer: Customer) => void;
@@ -21,6 +22,7 @@ type Props = {
 };
 export default function Editor({
   initial,
+  products,
   customers,
   settings,
   onClose,
@@ -173,6 +175,20 @@ export default function Editor({
         if (!Number.isFinite(total) || total > 10_000_000_000) {
           throw new Error('The invoice total is too large.');
         }
+        const request = body.items.some((item) => item.productId)
+          ? {
+              customerId: body.customerId,
+              paymentMethodId: body.paymentMethodId,
+              currency:
+                draft.currency ??
+                (settings?.currency === 'USD' ? ('USD' as const) : ('EUR' as const)),
+              products: body.items.map((item) =>
+                item.productId
+                  ? { productId: item.productId, quantity: item.quantity }
+                  : { name: item.description, price: item.unitPrice, quantity: item.quantity },
+              ),
+            }
+          : body;
         onInvoice(
           invoice
             ? await api.editInvoice(invoice.id, {
@@ -180,9 +196,16 @@ export default function Editor({
                 ...(body.paymentMethodId !== initialDraft.paymentMethodId && {
                   paymentMethodId: body.paymentMethodId,
                 }),
-                ...(draft.items !== initialDraft.items && { items: body.items }),
+                ...(draft.items !== initialDraft.items && {
+                  items: body.items,
+                  currency:
+                    body.currency ??
+                    (invoice.currency === 'EUR' || invoice.currency === 'USD'
+                      ? invoice.currency
+                      : undefined),
+                }),
               })
-            : await api.createInvoice(body),
+            : await api.createInvoice(request),
         );
         onClose();
       }
@@ -228,6 +251,7 @@ export default function Editor({
               invoiceCurrency={invoice?.currency}
               language={language}
               draft={draft}
+              products={products}
               customers={customers}
               settings={settings}
               onChange={setDraft}
