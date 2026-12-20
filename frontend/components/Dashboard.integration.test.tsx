@@ -111,7 +111,7 @@ it('persists English-only company setup, an inline customer, and a rounded draft
   expect(screen.queryByText(/Operating account/)).toBeNull();
   expect(invoices[0].paymentMethod).not.toHaveProperty('nickname');
   const print = vi.spyOn(window, 'print').mockImplementation(() => {});
-  await userEvent.click(screen.getByRole('button', { name: 'Print invoice' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Print / save PDF' }));
   expect(print).toHaveBeenCalledOnce();
 });
 
@@ -124,6 +124,7 @@ it('edits a customer and draft, then locks the issued invoice', async () => {
   const previous = await api.createCustomer({ name: { en: 'Previous' } });
   const draft = await api.createInvoice({
     customerId: previous.id,
+    issueDate: '2026-10-30',
     paymentMethodId: 'cash',
     items: [
       {
@@ -177,7 +178,7 @@ it('edits a customer and draft, then locks the issued invoice', async () => {
   render(<Dashboard />);
   await click(number);
   const detail = within(screen.getByRole('dialog'));
-  expect(detail.getByText('Renamed')).toBeTruthy();
+  expect(detail.getByText('Renamed', { selector: '.detail-screen strong' })).toBeTruthy();
   expect(detail.getByText('€120.00', { selector: 'strong' })).toBeTruthy();
   expect(detail.queryByRole('button', { name: 'Edit draft' })).toBeNull();
   expect(detail.queryByRole('button', { name: 'Issue invoice' })).toBeNull();

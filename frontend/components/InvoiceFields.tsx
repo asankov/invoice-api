@@ -8,8 +8,13 @@ import BilingualField from './BilingualField';
 
 const addCustomerOption = 'add-customer';
 const emptyItem = () => ({ description: { en: '', bg: '' }, quantity: 1, unitPrice: NaN });
+export const today = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+};
 export const emptyDraft = (paymentMethodId: string): InvoiceDraft => ({
   paymentMethodId,
+  issueDate: today(),
   customerId: '',
   items: [emptyItem()],
 });
@@ -75,6 +80,15 @@ export default function InvoiceFields({
           ))}
           <option value={addCustomerOption}>+ Add a new customer</option>
         </select>
+      </label>
+      <label className="field">
+        Issue date
+        <input
+          type="date"
+          required
+          value={draft.issueDate}
+          onChange={(event) => onChange({ ...draft, issueDate: event.currentTarget.value })}
+        />
       </label>
       <MethodSelect
         label="Payment method"

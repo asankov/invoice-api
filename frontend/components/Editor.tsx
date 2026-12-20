@@ -6,7 +6,7 @@ import type { Customer, Invoice, InvoiceDraft, Product, Settings } from '../lib/
 import { readAddress } from './AddressFields';
 import CustomerFields from './CustomerFields';
 import InvoiceDetail from './InvoiceDetail';
-import InvoiceFields, { emptyDraft } from './InvoiceFields';
+import InvoiceFields, { emptyDraft, today } from './InvoiceFields';
 
 export type EditorMode = 'invoice' | 'customer' | Invoice | Customer;
 type Props = {
@@ -40,6 +40,7 @@ export default function Editor({
     invoice
       ? {
           customerId: invoice.customerId,
+          issueDate: invoice.issueDate ?? today(),
           paymentMethodId:
             method?.type === 'cash'
               ? 'cash'
@@ -174,6 +175,7 @@ export default function Editor({
         const request = body.items.some((item) => item.productId)
           ? {
               customerId: body.customerId,
+              issueDate: body.issueDate,
               paymentMethodId: body.paymentMethodId,
               currency:
                 draft.currency ??
@@ -189,6 +191,7 @@ export default function Editor({
           invoice
             ? await api.editInvoice(invoice.id, {
                 customerId: body.customerId,
+                issueDate: body.issueDate,
                 ...(body.paymentMethodId !== initialDraft.paymentMethodId && {
                   paymentMethodId: body.paymentMethodId,
                 }),
@@ -307,7 +310,7 @@ export default function Editor({
               {detail && (
                 <>
                   <button className="button" type="button" onClick={() => window.print()}>
-                    Print invoice
+                    Print / save PDF
                   </button>
                   {invoice?.paidTotal === 0 && (
                     <button className="button" type="button" onClick={() => setMode('delete')}>

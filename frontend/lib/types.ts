@@ -4,6 +4,7 @@ import type * as schemas from '../../src/types';
 export type Product = z.infer<typeof schemas.Product>;
 export type ProductCurrency = z.infer<typeof schemas.ProductCurrency>;
 export type InvoiceRequest = {
+  issueDate: string;
   customerId: string;
   paymentMethodId: string;
   currency?: ProductCurrency | undefined;
@@ -18,6 +19,7 @@ export type Invoice = z.infer<typeof schemas.Invoice>;
 export type Settings = z.infer<typeof schemas.Settings>;
 export type SettingsInput = z.infer<typeof schemas.SettingsInput>;
 export type InvoiceDraft = {
+  issueDate: string;
   paymentMethodId: string;
   customerId: string;
   currency?: ProductCurrency | undefined;

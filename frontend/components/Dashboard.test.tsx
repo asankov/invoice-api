@@ -377,6 +377,11 @@ describe('Astro dashboard island', () => {
     render(<Dashboard />);
     await loaded();
     await userEvent.click(screen.getByRole('button', { name: 'New invoice' }));
+    const issueDate = screen.getByLabelText('Issue date') as HTMLInputElement;
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    expect(issueDate.value).toBe(today);
+    fireEvent.change(issueDate, { target: { value: '2026-10-30' } });
     const select = screen.getByRole('combobox', { name: 'Customer' });
     expect(select.lastElementChild?.textContent).toBe('+ Add a new customer');
     await userEvent.selectOptions(select, existing.id);
@@ -415,6 +420,7 @@ describe('Astro dashboard island', () => {
     expect(JSON.parse(String(request?.[1]?.body))).toEqual({
       paymentMethodId: 'cash',
       customerId: customer.id,
+      issueDate: '2026-10-30',
       items: [
         {
           description: { en: 'Design services', bg: 'Дизайн услуги' },

@@ -94,7 +94,7 @@ export const api = {
     ).invoice,
   editInvoice: async (
     id: string,
-    { customerId, paymentMethodId, items, currency }: Partial<InvoiceDraft>,
+    { customerId, paymentMethodId, items, currency, issueDate }: Partial<InvoiceDraft>,
   ) => {
     const products = items?.map(({ productId, description, unitPrice, quantity, taxRate }) => ({
       productId,
@@ -108,6 +108,7 @@ export const api = {
         `invoices/${encodeURIComponent(id)}`,
         {
           customerId,
+          issueDate,
           paymentMethodId,
           products,
           currency,

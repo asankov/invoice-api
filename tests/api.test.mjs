@@ -168,6 +168,38 @@ test('draft totals, tax rounding, atomic item replacement and missing resources'
   assert.equal((await request('/api/invoices?limit=1')).total, 1);
 });
 
+test('issue dates default on creation and survive edits and issuance', async () => {
+  await reset();
+  await request('/api/settings', 'PUT', settings);
+  const c = await customer();
+  const defaultDraft = await invoice(c.id);
+  assert.equal(defaultDraft.issueDate, new Date().toISOString().slice(0, 10));
+  const draft = await invoice(c.id, [line()], { issueDate: '2026-10-30' });
+  assert.equal(draft.issueDate, '2026-10-30');
+  const edited = (await request(`/api/invoices/${draft.id}`, 'PATCH', { issueDate: '2026-11-02' }))
+    .invoice;
+  assert.equal(edited.issueDate, '2026-11-02');
+  assert.equal(
+    (await request(`/api/invoices/${draft.id}/issue`, 'POST')).invoice.issueDate,
+    '2026-11-02',
+  );
+  await request(`/api/invoices/${draft.id}`, 'PATCH', { issueDate: '2026-11-03' }, 409);
+  await request(
+    '/api/invoices',
+    'POST',
+    { customerId: c.id, items: [line()], issueDate: 'invalid' },
+    400,
+  );
+  await db
+    .prepare('UPDATE invoices SET issue_date = NULL WHERE id = ?')
+    .bind(defaultDraft.id)
+    .run();
+  assert.equal(
+    (await request(`/api/invoices/${defaultDraft.id}/issue`, 'POST')).invoice.issueDate,
+    new Date().toISOString().slice(0, 10),
+  );
+});
+
 test('issuing preserves multiline addresses for both parties', async () => {
   await reset();
   const companyAddress = { en: 'Office\n  Floor 2\n\nSofia', bg: 'Офис\nСофия' };

@@ -531,14 +531,15 @@ export async function createInvoice(db: D1Database, input: z.infer<typeof Invoic
   const [insert] = await db.batch([
     db
       .prepare(
-        `INSERT INTO invoices (id, customer_id, currency, due_date, notes, subtotal_minor, tax_minor, total_minor, mutation_token, payment_method_id, payment_bank, payment_iban, payment_bic, payment_bank_bg, invoice_number)
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, printf('%010d', next_number) FROM invoice_sequence
+        `INSERT INTO invoices (id, customer_id, currency, issue_date, due_date, notes, subtotal_minor, tax_minor, total_minor, mutation_token, payment_method_id, payment_bank, payment_iban, payment_bic, payment_bank_bg, invoice_number)
+      SELECT ?, ?, ?, COALESCE(?, date('now')), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, printf('%010d', next_number) FROM invoice_sequence
       WHERE id = 1 AND next_number <= ${MAX_INVOICE_NUMBER}`,
       )
       .bind(
         id,
         input.customerId,
         items[0]!.currency,
+        input.issueDate ?? null,
         input.dueDate ?? null,
         input.notes ?? null,
         amounts.subtotal,
@@ -586,13 +587,14 @@ export async function editInvoice(db: D1Database, id: string, input: z.infer<typ
   const statements = [
     db
       .prepare(
-        `UPDATE invoices SET payment_method_id = ?, payment_bank = ?, payment_iban = ?, payment_bic = ?, payment_bank_bg = ?, customer_id = ?, due_date = ?, notes = ?, currency = ?,
+        `UPDATE invoices SET payment_method_id = ?, payment_bank = ?, payment_iban = ?, payment_bic = ?, payment_bank_bg = ?, customer_id = ?, issue_date = ?, due_date = ?, notes = ?, currency = ?,
     subtotal_minor = ?, tax_minor = ?, total_minor = ?, mutation_token = ?, revision = revision + 1, updated_at = CURRENT_TIMESTAMP
     WHERE id = ? AND status = 'draft' AND revision = ?`,
       )
       .bind(
         ...paymentColumns(paymentMethod),
         input.customerId ?? current.customerId,
+        input.issueDate ?? current.issueDate,
         input.dueDate === undefined ? current.dueDate : input.dueDate,
         input.notes === undefined ? current.notes : input.notes,
         items[0]!.currency,
@@ -636,7 +638,7 @@ export async function issueInvoice(db: D1Database, id: string) {
       .prepare(
         `UPDATE invoices SET
       invoice_number = COALESCE(invoice_number, printf('%010d', (SELECT next_number - 1 FROM invoice_sequence WHERE id = 1))),
-      issue_date = date('now'), status = CASE WHEN total_minor = 0 THEN 'paid' ELSE 'issued' END,
+      issue_date = COALESCE(issue_date, date('now')), status = CASE WHEN total_minor = 0 THEN 'paid' ELSE 'issued' END,
       customer_name_bg = (SELECT name_bg FROM customers WHERE id = customer_id),
       customer_name_en = (SELECT name_en FROM customers WHERE id = customer_id),
       customer_address_bg = (SELECT address_bg FROM customers WHERE id = customer_id),
