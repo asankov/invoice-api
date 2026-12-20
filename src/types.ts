@@ -25,12 +25,24 @@ export const BilingualAddress = z.object({
   en: AddressText.refine((value) => value.trim().length > 0).nullish(),
 });
 export const ProductCurrency = z.enum(['USD', 'EUR']);
-export const ProductInput = z.object({
+const ProductPrice = z.strictObject({ price: Money, currency: ProductCurrency });
+const ProductPrices = z
+  .array(ProductPrice)
+  .min(1)
+  .max(2)
+  .refine(
+    (prices) => new Set(prices.map(({ currency }) => currency)).size === prices.length,
+    'Provide one price per currency',
+  );
+export const ProductInput = z.union([
+  z.strictObject({ name: BilingualText, prices: ProductPrices }),
+  z.strictObject({ name: BilingualText, price: Money, currency: ProductCurrency }),
+]);
+export const Product = z.object({
   name: BilingualText,
+  prices: ProductPrices,
   price: Money,
   currency: ProductCurrency,
-});
-export const Product = ProductInput.extend({
   id: z.string(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -40,9 +52,14 @@ export const ProductPatch = z
     name: BilingualText.partial()
       .refine((value) => Object.keys(value).length > 0)
       .optional(),
+    prices: ProductPrices.optional(),
     price: Money.optional(),
     currency: ProductCurrency.optional(),
   })
+  .refine(
+    (v) => !v.prices || (v.price === undefined && v.currency === undefined),
+    'Use prices or legacy price fields',
+  )
   .refine((value) => Object.keys(value).length > 0, 'Provide at least one field');
 export const CustomerInput = z.object({
   name: BilingualText,
@@ -110,6 +127,7 @@ export const PaymentMethod = z.discriminatedUnion('type', [
   BankTransfer.extend({ type: z.literal('bankTransfer') }),
 ]);
 const InvoiceFields = z.object({
+  currency: ProductCurrency.optional(),
   paymentMethodId: PaymentMethodId.optional(),
   customerId: z.string().min(1),
   // Accepted for existing clients, but verified against server-calculated totals.
@@ -126,6 +144,10 @@ export const InvoiceInput = InvoiceFields.refine(
 );
 export const InvoicePatch = InvoiceFields.partial()
   .refine((value) => Object.keys(value).length > 0, 'Provide at least one field')
+  .refine(
+    (v) => !v.currency || v.items || v.products,
+    'Supply replacement lines when choosing a currency',
+  )
   .refine((value) => !(value.products && value.items), 'Provide products or items, but not both');
 export const InvoiceItem = InvoiceItemInput.extend({
   id: z.string(),

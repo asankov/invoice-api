@@ -80,6 +80,9 @@ function mockApi({
     if (init?.method === 'POST' && url === '/api/invoices') {
       return json({ invoice: invoice() }, 201);
     }
+    if (url.startsWith('/api/products?')) {
+      return json({ products: [], total: 0 });
+    }
     if (url === '/api/settings') {
       return json(
         settingsStatus === 200 ? { settings } : { error: 'Missing settings' },

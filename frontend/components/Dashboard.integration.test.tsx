@@ -177,3 +177,51 @@ it('edits a customer and draft, then locks the issued invoice', async () => {
   expect(detail.queryByRole('button', { name: 'Edit draft' })).toBeNull();
   expect(detail.queryByRole('button', { name: 'Issue invoice' })).toBeNull();
 });
+
+it('creates a bilingual product, edits its price and uses the selected currency on an invoice', async () => {
+  await fetch('/api/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ companyName: { en: 'Studio' }, currency: 'EUR' }),
+  });
+  const response = await fetch('/api/customers', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: { en: 'Catalog customer' } }),
+  });
+  const { customer } = await response.json();
+  location.hash = '#products';
+  render(<Dashboard />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Add product' }));
+  await userEvent.type(screen.getByLabelText('Name · English'), 'Consulting');
+  await userEvent.type(screen.getByLabelText(/Name · Bulgarian/), 'Консултация');
+  await userEvent.click(screen.getByRole('button', { name: 'Save product' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('at least one price');
+  await userEvent.type(screen.getByLabelText(/Price · EUR/), '10');
+  await userEvent.type(screen.getByLabelText(/Price · USD/), '12');
+  await userEvent.click(screen.getByRole('button', { name: 'Save product' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Consulting' }));
+  fireEvent.change(screen.getByLabelText(/Price · USD/), { target: { value: '13' } });
+  await userEvent.click(screen.getByRole('button', { name: 'Save product' }));
+  await screen.findByText('$13.00');
+  location.hash = '#invoices';
+  fireEvent(window, new HashChangeEvent('hashchange'));
+  await userEvent.click(await screen.findByRole('button', { name: 'New invoice' }));
+  await userEvent.selectOptions(screen.getByLabelText('Customer'), customer.id);
+  await userEvent.selectOptions(screen.getByLabelText('Product'), 'Consulting');
+  expect((screen.getByLabelText('Unit price · EUR') as HTMLInputElement).value).toBe('10');
+  await userEvent.selectOptions(screen.getByLabelText('Invoice currency'), 'USD');
+  expect((screen.getByLabelText('Unit price · USD') as HTMLInputElement).value).toBe('13');
+  await userEvent.click(screen.getByRole('button', { name: 'Create invoice' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  const { invoices } = await (await fetch('/api/invoices')).json();
+  const draft = invoices.find(
+    (invoice: { customerId: string }) => invoice.customerId === customer.id,
+  );
+  expect(draft.products[0]).toMatchObject({
+    productId: expect.any(String),
+    price: 13,
+    currency: 'USD',
+    name: { en: 'Consulting', bg: 'Консултация' },
+  });
+});

@@ -14,6 +14,7 @@ export interface ProductRow extends Timestamps {
   name_bg: string | null;
   name_en: string;
   price_minor: number;
+  alternate_price_minor: number | null;
   currency: 'USD' | 'EUR';
 }
 

@@ -752,3 +752,49 @@ test('invoice payment methods use the default, allow overrides and preserve acco
     assert([400, 422].includes(response.status));
   }
 });
+
+test('invoices select and snapshot a shared catalog price in USD or EUR', async () => {
+  await reset();
+  await request('/api/settings', 'PUT', settings);
+  const c = await customer();
+  const prices = [
+    { currency: 'USD', price: 12.35 },
+    { currency: 'EUR', price: 10 },
+  ];
+  const product = (await request('/api/products', 'POST', { name: { en: 'Hours' }, prices }, 201))
+    .product;
+  assert.deepEqual(product.prices, prices);
+  const selection = { productId: product.id, quantity: 2 };
+  const draft = (
+    await request('/api/invoices', 'POST', { customerId: c.id, products: [selection] }, 201)
+  ).invoice;
+  assert.equal(draft.currency, 'EUR');
+  assert.equal(draft.total, 20);
+  const changed = (
+    await request('/api/invoices/' + draft.id, 'PATCH', {
+      products: [selection, { newProduct: { name: text, prices } }],
+      currency: 'USD',
+    })
+  ).invoice;
+  assert.equal(changed.total, 37.05);
+  assert.deepEqual(
+    (await request('/api/products/' + changed.products[1].productId)).product.prices,
+    prices,
+  );
+  await request('/api/products/' + product.id, 'PATCH', { prices: [prices[1]] });
+  await request(
+    '/api/invoices',
+    'POST',
+    { customerId: c.id, products: [selection], currency: 'USD' },
+    400,
+  );
+  assert.deepEqual((await request('/api/invoices/' + draft.id)).invoice, changed);
+  for (const invalid of [
+    [],
+    [prices[0], prices[0]],
+    [{ currency: 'GBP', price: 1 }],
+    [{ currency: 'USD', price: 1.001 }],
+  ]) {
+    await request('/api/products', 'POST', { name: text, prices: invalid }, 400);
+  }
+});

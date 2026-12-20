@@ -50,8 +50,9 @@ return to Settings to edit these details later.
 Select a customer name to edit their details. Open a draft invoice and choose
 **Edit draft** to change its customer, payment method, or line items. Choose
 **Issue invoice** and confirm to lock the invoice. Issued and paid invoices
-remain available to view and print. Product catalog management and payment
-entry remain API-only. Search and customer selection load all
+remain available to view and print. The Products page lets you create and edit catalog entries with English and optional
+Bulgarian names and EUR or USD prices. When creating an invoice, choose its currency
+and select catalog products or enter custom lines. Payment entry and product deletion are available through the API. Search and customer selection load all
 API pages. Invoice amounts use their stored currency and customer snapshots;
 summary totals exclude drafts and account for partial payments by currency.
 
@@ -237,20 +238,24 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p 'test_*.py'
   print the saved details or save a PDF through the browser.
 
 - Manage catalog entries with `GET/POST /api/products` and
-  `GET/PATCH/DELETE /api/products/:id`. Products require `name.en` and accept optional `name.bg`, with nonnegative
-  `price`, and `currency` restricted to `USD` or `EUR`. PATCH can update individual
-  name translations. DELETE returns 204; missing IDs return 404.
+  `GET/PATCH/DELETE /api/products/:id`. Products require `name.en` and accept optional `name.bg`, and a `prices` array with one or two entries. Each entry has a unique currency
+  (`USD` or `EUR`) and a nonnegative price with up to two decimal places. PATCH
+  replaces the entire price list when supplied and can update individual name
+  translations. The legacy `price` and `currency` fields represent the first entry. DELETE returns 204; missing IDs return 404.
 - Create drafts with a customer ID and 1–100 lines in `products`. Mix any of
   these forms in the same array:
   - Select a catalog entry with `{"productId":"<id>"}`.
-  - Create a reusable entry with `{"newProduct":{"name":{"en":"Consulting"},"price":90,"currency":"EUR"}}`.
+  - Create a reusable entry with `{"newProduct":{"name":{"en":"Consulting"},"prices":[{"price":90,"currency":"EUR"}]}}`.
     The catalog entry and invoice are saved together.
   - Enter a one-off line with `{"name":{"en":"Delivery"},"price":12}`.
   Each form accepts `quantity` (default 1) and `taxRate` (default 0).
   On a catalog selection or inline creation, top-level `name` translations and
   `price` override only the invoice line. Freeform lines use the catalog
   lines' currency, or the draft/settings currency when all lines are freeform.
-  Catalog lines on one invoice must share a currency.
+  Set the invoice's top-level `currency` to choose a price. Every selected catalog
+  product must offer that currency. If omitted, the API prefers the draft or settings
+  currency when shared, then the first common currency from the first catalog line.
+  A draft currency change requires supplying replacement lines.
 - Invoice responses include a denormalized `products` list: bilingual `name`,
   `price`, `currency`, source `productId`, quantity, tax rate, and computed amounts.
   These snapshots are independent even while the invoice is a draft. Updating or
@@ -297,8 +302,10 @@ Example product creation (`POST /api/products`):
 ```json
 {
   "name": { "bg": "Консултация", "en": "Consulting" },
-  "price": 100,
-  "currency": "EUR"
+  "prices": [
+    { "price": 100, "currency": "EUR" },
+    { "price": 115, "currency": "USD" }
+  ]
 }
 ```
 
@@ -307,6 +314,7 @@ Example invoice creation (`POST /api/invoices`):
 ```json
 {
   "customerId": "<customer-id>",
+  "currency": "USD",
   "products": [
     { "productId": "<product-id>", "quantity": 2, "taxRate": 20 }
   ]
